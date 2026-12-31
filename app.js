@@ -302,7 +302,6 @@ function editItem(id, occYear) {
       '<div class="f"><label for="e-when">When</label><input id="e-when" value="' + esc(it.when) + '" placeholder="~early Mar" autocomplete="off" aria-describedby="e-prev"><button class="ibtn" data-act="calt" aria-label="Pick on a calendar" aria-pressed="' + calOpen + '">' + ic('cal', 's') + '</button><button class="ibtn" data-act="helpt" aria-label="Date formats" aria-pressed="' + helpOpen + '">' + ic('help', 's') + '</button></div>' +
       '<div class="fnote ' + (p ? (p.error ? 'bad' : 'ok') : '') + '" id="e-prev" aria-live="polite">' + (p ? esc(p.error ? p.error : '→ ' + C.describe(p2 && !p2.error ? p2 : p) + (it.yearly && !p.explicitYear ? ' · every year' : '')) : 'Type a date, a rule, or something approximate') + '</div>' +
       '</div>' +
-      (isNew ? '<div class="btns" style="margin:8px 0 0"><button class="btn" data-act="pastelist" style="width:100%">Paste a list instead</button></div>' : '') +
       (helpOpen ? HELP : '') + (calOpen ? '<div id="calbox">' + calHtml() + '</div>' : '') +
       '<div class="cap">Options</div><div class="grp">' +
       '<div class="f"><span class="lb" id="l-yr">Every year</span>' + sw('e-yearly', it.yearly, 'Every year') + '</div>' +
@@ -318,7 +317,7 @@ function editItem(id, occYear) {
       '<div class="f"><label for="e-note">Note</label><input id="e-note" value="' + esc(it.note) + '" placeholder="Shown after the name in Maps" autocomplete="off"></div>' +
       '</div>' +
       (it.link ? '<div class="btns"><a class="btn" href="' + esc(safeUrl(it.link)) + '" target="_blank" rel="noopener">' + ic('link', 's') + 'Open link</a></div>' : '') +
-      (!isNew ? '<div class="btns" style="margin-top:22px"><button class="btn red" data-del style="width:100%">Delete item</button></div>' : '');
+      (!isNew ? '<div class="btns" style="margin-top:22px"><button class="btn red" data-del style="width:100%">Delete item</button></div>' : '<div class="btns" style="margin-top:22px"><button class="btn" data-act="pastelist" style="width:100%">Paste a list instead</button></div>');
   };
   function calHtml() {
     if (!calMonth) {
