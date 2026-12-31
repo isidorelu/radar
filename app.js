@@ -105,6 +105,7 @@ function renderChrome() {
   $('#side').innerHTML =
     '<div class="brand"><i>' + ic('radar', 's').replace('class="i s"', 'class="i s" style="stroke:#fff"') + '</i>Radar</div>' +
     '<button class="sitem" data-act="new">' + ic('plus', 's') + 'New item<span class="ct">N</span></button>' +
+    '<button class="sitem" data-act="paste">' + ic('list', 's') + 'Paste a list</button>' +
     '<div class="sgap"></div>' +
     tabs.map(t => '<button class="sitem" data-go="' + t[0] + '"' + (ui.view === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2], 's') + t[1] + (t[0] === 'list' ? '<span class="ct">' + items().length + '</span>' : '') + '</button>').join('') +
     '<button class="sitem" data-act="tocheck">' + ic('search', 's') + 'To check' + (due ? '<span class="ct red">' + due + '</span>' : '<span class="ct">0</span>') + '</button>' +
@@ -297,6 +298,7 @@ function editItem(id, occYear) {
     const showRes = it.yearly && p && !p.error && p.approx;
     const rp = showRes && it.resolved[ctxY] ? C.parseWhen(it.resolved[ctxY], ctxY, mode()) : null;
     return head(isNew ? 'New Item' : 'Edit Item', null, '<button class="nb" data-save style="font-weight:600">' + (isNew ? 'Add' : 'Done') + '</button>') +
+      (isNew ? '<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="pastelist" style="width:100%">Paste a list instead</button></div>' : '') +
       '<div class="grp">' +
       '<div class="f"><label for="e-name">Name</label><input id="e-name" value="' + esc(it.name) + '" placeholder="Paris Fashion Week" autocomplete="off"></div>' +
       '<div class="f"><label for="e-when">When</label><input id="e-when" value="' + esc(it.when) + '" placeholder="~early Mar" autocomplete="off" aria-describedby="e-prev"><button class="ibtn" data-act="calt" aria-label="Pick on a calendar" aria-pressed="' + calOpen + '">' + ic('cal', 's') + '</button><button class="ibtn" data-act="helpt" aria-label="Date formats" aria-pressed="' + helpOpen + '">' + ic('help', 's') + '</button></div>' +
@@ -388,6 +390,7 @@ function editItem(id, occYear) {
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-close')) { closeSheet(); return; }
+    if (b.dataset.act === 'pastelist') { closeSheet(); setTimeout(pasteSheet, reduced() ? 0 : 120); return; }
     if (b.dataset.act === 'calt') { readForm(el); calOpen = !calOpen; pick = []; calMonth = null; rerender(); return; }
     if (b.dataset.act === 'helpt') { readForm(el); helpOpen = !helpOpen; rerender(); return; }
     if (b.dataset.cal) { readForm(el); calMonth = C.D(calMonth.getUTCFullYear(), calMonth.getUTCMonth() + +b.dataset.cal, 1); rerender(); return; }
@@ -506,19 +509,23 @@ function promptSheet() {
     const occ = C.allOccurrences(items(), C.D(Y, 0, 1), C.D(Y, 11, 31), mode()).filter(o => o.approx && !o.resolved && o.start.getUTCFullYear() === Y && !o.item.skipFind);
     const seen = new Set(), list = [];
     occ.forEach(o => { if (!seen.has(o.item.id)) { seen.add(o.item.id); list.push(o); } });
+    items().filter(i => !i.when && !i.skipFind).forEach(i => list.push({ item: i, undated: true }));
     return list;
   };
+  const lbl = o => o.undated ? 'no date yet' : C.label(o);
   const promptText = list => 'Find the ' + Y + ' dates for the events below. Check official sources.\n' +
     'Reply with one line per event in exactly this format, and nothing else:\n' +
-    'Name | date | source\n' +
-    'Write dates as M/D or M/D–M/D. If dates are not announced yet, write TBA.\n\n' +
-    list.map(o => '- ' + o.item.name + ' (usually ' + C.label(o).replace(/^~/, '') + ')').join('\n');
+    'Name | ' + Y + ' date | usual timing | source\n' +
+    'Write dates as M/D or M/D–M/D. If ' + Y + ' dates are not announced yet, write TBA.\n' +
+    'Write usual timing like: early Mar, mid-Feb, late Jan, Aug, or 1st Mon May.\n' +
+    'Keep each name exactly as written below.\n\n' +
+    list.map(o => '- ' + o.item.name + (o.undated ? '' : ' (usually ' + C.label(o).replace(/^~/, '') + ')')).join('\n');
   const html = () => {
     const list = open(), on = list.filter(o => !off.has(o.item.id));
     return head('Find dates', '<button class="nb" data-close>Close</button>') +
       '<div class="grp"><div class="f"><label for="p-y">Year</label><select id="p-y">' + [Y - 1, Y, Y + 1, Y + 2].map(y => '<option' + (y === Y ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></div></div>' +
       (list.length ?
-        '<div class="cap">1 · Choose what to look up</div><div class="grp">' + list.map(o => '<label class="row tap" style="cursor:pointer"><input type="checkbox" data-pick="' + o.item.id + '"' + (off.has(o.item.id) ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--ac);flex:none"><div class="main"><div class="nm">' + esc(o.item.name) + '</div></div><span class="rt it">' + esc(C.label(o)) + '</span></label>').join('') + '</div>' +
+        '<div class="cap">1 · Choose what to look up</div><div class="grp">' + list.map(o => '<label class="row tap" style="cursor:pointer"><input type="checkbox" data-pick="' + o.item.id + '"' + (off.has(o.item.id) ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--ac);flex:none"><div class="main"><div class="nm">' + esc(o.item.name) + '</div></div><span class="rt it">' + esc(lbl(o)) + '</span></label>').join('') + '</div>' +
         '<div class="fnote">Untick to leave something out this time. To leave it out for good, turn on “Skip in Find dates” on the item.</div>' +
         '<div class="cap">2 · Copy this into Claude</div><textarea class="code" id="p-text" readonly aria-label="Prompt">' + esc(promptText(on)) + '</textarea>' +
         '<div class="btns"><button class="btn pri" data-copyp' + (on.length ? '' : ' aria-disabled="true"') + '>' + ic('copy', 's') + 'Copy prompt (' + on.length + ')</button></div>'
@@ -534,6 +541,16 @@ function promptSheet() {
       '<div class="row"><div class="main"><div class="nm">' + esc(p.item ? p.item.name + (p.hint ? ' · ' + p.hint : '') : p.name) + '</div><div class="meta"' + (p.err ? ' style="color:var(--red)"' : '') + '>' + esc(p.err || (p.desc + (p.src ? ' · ' + p.src : ''))) + '</div></div>' +
       (p.done ? '<span class="ac small">Added</span>' : p.err ? '' : '<button class="btn pri" data-ok="' + i + '" style="height:32px;padding:0 12px">Approve</button><button class="btn" data-skip="' + i + '" style="height:32px;padding:0 12px">Skip</button>') + '</div>').join('') + '</div>' +
       (proposals.some(p => !p.err && !p.done) ? '<div class="btns"><button class="btn" data-okall>Approve all</button></div>' : '');
+  }
+  // turn "late Jan" / "1st Mon May" / "August" into a When pattern, or '' if unreadable
+  function usualWhen(u) {
+    u = String(u || '').trim().replace(/^usually\s+/i, '').replace(/^~/, '');
+    if (!u || /tba|tbd|unknown|varies/i.test(u)) return '';
+    let p = C.parseWhen(u, Y, mode());
+    if (p && !p.error && p.explicitYear == null && (p.kind === 'rule' || p.kind === 'window' || p.kind === 'month')) return p.kind === 'rule' ? u : '~' + u;
+    p = C.parseWhen('~' + u, Y, mode());
+    if (p && !p.error && p.explicitYear == null) return '~' + u;
+    return '';
   }
   // pick the best item for a reply line: same name, approximate in Y, nearest to the proposed date
   function matchItem(name, p) {
@@ -565,16 +582,22 @@ function promptSheet() {
     if (b.hasAttribute('data-match')) {
       const txt = $('#p-in', el).value;
       proposals = txt.split('\n').map(l => l.trim().replace(/^[-*•]\s*/, '')).filter(l => l.includes('|')).map(l => {
-        const [name, date, src] = l.split('|').map(x => (x || '').trim());
+        const parts = l.split('|').map(x => (x || '').trim());
+        const name = parts[0], date = parts[1];
+        let usual = '', src = '';
+        if (parts.length >= 4) { usual = parts[2]; src = parts[3]; }
+        else if (parts.length === 3) { if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(parts[2])) src = parts[2]; else usual = parts[2]; }
+        const uw = usualWhen(usual);
         const unknown = !date || /tba|tbd|unknown|not announced/i.test(date);
         const p = unknown ? null : C.parseWhen(date, Y, mode());
         const item = matchItem(name, p && !p.error ? p : null);
         if (!item) return { name, err: 'No matching item in your list' };
-        if (unknown) return { item, err: 'Not announced yet' };
+        const needsUsual = !item.when;
+        if (unknown) return needsUsual && uw ? { item, usual: uw, desc: 'Every year ' + uw.replace(/^~/, '') + ' · ' + Y + ' not announced yet', src } : { item, err: 'Not announced yet' + (needsUsual ? ' (and no usual timing given)' : '') };
         if (!p || p.error) return { item, err: 'Could not read “' + date + '”' };
         const same = items().filter(i => i.name.toLowerCase() === item.name.toLowerCase()).length > 1;
         const occ = same ? C.occurrences(item, C.D(Y, 0, 1), C.D(Y, 11, 31), mode())[0] : null;
-        return { item, date, desc: C.describe(p), src, hint: occ ? 'usually ' + C.label(occ).replace(/^~/, '') : '' };
+        return { item, date, usual: needsUsual ? uw : '', desc: C.describe(p) + (needsUsual && uw ? ' · every year ' + uw.replace(/^~/, '') : ''), src, hint: occ ? 'usually ' + C.label(occ).replace(/^~/, '') : '' };
       });
       if (!proposals.length) toast('Paste lines like: Name | 3/2–3/10 | source');
       $('#p-out', el).innerHTML = propHtml(); return;
@@ -582,7 +605,8 @@ function promptSheet() {
     const apply = i => {
       const p = proposals[i]; if (!p || p.err || p.done) return;
       const it = state.items.find(x => x.id === p.item.id);
-      if (it.yearly) it.resolved[Y] = p.date;
+      if (!it.when && p.usual) { it.when = p.usual; it.yearly = true; it.year = null; if (p.date) it.resolved[Y] = p.date; }
+      else if (it.yearly) it.resolved[Y] = p.date;
       else { it.when = p.date; it.year = Y; }
       if (p.src && !it.link && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(p.src)) it.link = p.src;
       it.updated = now(); p.done = true; state.touched = true;
@@ -591,6 +615,58 @@ function promptSheet() {
     if (b.dataset.ok) { apply(+b.dataset.ok); after(); return; }
     if (b.dataset.skip) { proposals.splice(+b.dataset.skip, 1); $('#p-out', el).innerHTML = propHtml(); return; }
     if (b.hasAttribute('data-okall')) { proposals.forEach((_, i) => apply(i)); after(); toast('Dates added'); }
+  });
+}
+
+
+/* ---------- paste a list ---------- */
+function splitLine(l) {
+  l = l.trim().replace(/^[-*•]\s+/, '');
+  if (!l) return null;
+  const seps = [' — ', ' – ', ' | ', '\t', ' - ', ': '];
+  let best = -1, sep = '';
+  seps.forEach(x => { const i = l.indexOf(x); if (i > 0 && (best < 0 || i < best)) { best = i; sep = x; } });
+  if (best < 0) return { name: l, when: '', tags: '' };
+  const name = l.slice(0, best).trim(), rest = l.slice(best + sep.length);
+  const more = rest.split(/\s+[—–|]\s+|\t/);
+  return { name, when: (more[0] || '').trim(), tags: (more[1] || '').trim() };
+}
+function pasteSheet() {
+  const ctxY = ui.year;
+  let rows = [], text = '';
+  const parse = () => {
+    rows = text.split('\n').map(splitLine).filter(Boolean).map(r => {
+      const p = r.when ? C.parseWhen(r.when, ctxY, mode()) : null;
+      const recurring = !!(p && !p.error && !p.explicitYear && (p.kind === 'rule' || p.kind === 'window' || p.kind === 'month'));
+      return Object.assign(r, { p, yearly: recurring });
+    });
+  };
+  const preview = () => !rows.length ? '' :
+    '<div class="cap">Preview · ' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '</div><div class="grp">' + rows.map((r, i) =>
+      '<div class="row"><div class="main"><div class="nm">' + esc(r.name) + (r.tags ? '<span class="tagpill">' + esc(r.tags) + '</span>' : '') + '</div><div class="meta"' + (r.p && r.p.error ? ' style="color:var(--red)"' : '') + '>' + esc(!r.when ? 'No date yet · Find dates can look it up' : r.p.error ? 'Can’t read “' + r.when + '” · will be added without a date' : C.describe(r.p)) + '</div></div>' +
+      (r.when && !(r.p && r.p.error) && !r.p.explicitYear ? '<label class="small sec" style="display:flex;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" data-yr="' + i + '"' + (r.yearly ? ' checked' : '') + ' style="width:18px;height:18px;accent-color:var(--ac)">every year</label>' : '') + '</div>').join('') + '</div>' +
+    '<div class="btns"><button class="btn pri" data-addall style="width:100%">Add ' + rows.length + ' item' + (rows.length === 1 ? '' : 's') + '</button></div>';
+  const html = () => head('Paste a list', null, '') +
+    '<textarea class="code" id="pl-in" placeholder="Sundance Film Festival — ~late Jan\nArmory Show\nMet Gala — 1st Mon May — fashion\nFly to NYC — 3/6" aria-label="One item per line" style="min-height:150px">' + esc(text) + '</textarea>' +
+    '<div class="fnote">One item per line: <b>Name — When — tags</b>. When and tags are optional; a dash, | or tab works as the separator. Items with no date go to No date yet, ready for Find dates.</div>' +
+    '<div id="pl-prev">' + preview() + '</div>';
+  const el = openSheet(html());
+  let t;
+  el.addEventListener('input', e => { if (e.target.id === 'pl-in') { text = e.target.value; clearTimeout(t); t = setTimeout(() => { parse(); $('#pl-prev', el).innerHTML = preview(); }, 150); } });
+  el.addEventListener('change', e => { if (e.target.dataset.yr) rows[+e.target.dataset.yr].yearly = e.target.checked; });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-close')) return closeSheet();
+    if (b.hasAttribute('data-addall')) {
+      let n = 0;
+      rows.forEach(r => {
+        const bad = r.p && r.p.error;
+        const it = { id: uid(), name: r.name, when: bad ? '' : r.when, yearly: !bad && r.yearly, year: null, check: '', link: '', tags: r.tags, note: bad ? 'was: ' + r.when : '', star: false, skipFind: false, resolved: {}, updated: now() };
+        it.year = it.when ? pickYearFor(it.when, it.yearly, ctxY) : null;
+        state.items.push(it); n++;
+      });
+      state.touched = true; save(); closeSheet(); render(); toast('Added ' + n + ' item' + (n === 1 ? '' : 's'));
+    }
   });
 }
 
@@ -620,7 +696,7 @@ function settingsSheet() {
     '</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1.1 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.2 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -698,7 +774,7 @@ function exportBackup() {
 }
 function menuSheet() {
   const el = openSheet(head('Radar', '<button class="nb" data-close>Close</button>') +
-    '<div class="grp"><button class="row" data-m="prompt">' + ic('spark', 's') + '<div class="main">Find dates<div class="meta">Copy a prompt for Claude, then import the reply</div></div></button>' +
+    '<div class="grp"><button class="row" data-m="paste">' + ic('list', 's') + '<div class="main">Paste a list<div class="meta">Add many items at once</div></div></button><button class="row" data-m="prompt">' + ic('spark', 's') + '<div class="main">Find dates<div class="meta">Copy a prompt for Claude, then import the reply</div></div></button>' +
     '<button class="row" data-m="tocheck">' + ic('search', 's') + '<div class="main">To check</div><span class="rt">' + dueChecks().length + '</span></button>' +
     '<button class="row" data-m="settings">' + ic('gear', 's') + '<div class="main">Settings</div></button>' +
     '<button class="row" data-m="sync">' + ic('sync', 's') + '<div class="main">Sync now<div class="meta">' + esc(state.settings.sync.url ? (syncInfo.status === 'ok' ? 'Synced' : syncInfo.status === 'err' ? syncInfo.msg : 'Ready') : 'Not set up · data stays on this device') + '</div></div></button></div>');
@@ -708,6 +784,7 @@ function menuSheet() {
     const m = b.dataset.m; if (!m) return;
     closeSheet();
     if (m === 'prompt') promptSheet();
+    if (m === 'paste') pasteSheet();
     if (m === 'settings') settingsSheet();
     if (m === 'tocheck') { ui.view = 'list'; ui.filter = 'check'; render(); }
     if (m === 'sync') syncNow(true);
@@ -803,6 +880,7 @@ document.addEventListener('click', e => {
   if (a === 'copyyear') copy(C.quarterMarkdown(state, ui.year));
   if (a === 'settings') settingsSheet();
   if (a === 'prompt') promptSheet();
+  if (a === 'paste') pasteSheet();
   if (a === 'menu') menuSheet();
   if (a === 'tocheck') { ui.view = 'list'; ui.filter = 'check'; render(); }
 });
