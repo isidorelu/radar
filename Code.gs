@@ -26,7 +26,8 @@ function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
-const ITEM_COLS = ['id', 'name', 'when', 'yearly', 'year', 'check', 'link', 'tags', 'note', 'star', 'resolved', 'updated', 'deleted'];
+// Known columns come first; any new field the app adds later gets its own column automatically.
+const ITEM_COLS = ['id', 'name', 'when', 'yearly', 'year', 'check', 'link', 'tags', 'note', 'star', 'skipFind', 'resolved', 'updated', 'deleted'];
 
 function sheet_(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -41,12 +42,19 @@ function rows_(sh) {
 }
 
 function read_() {
-  const items = rows_(sheet_('Items')).map(r => ({
-    id: String(r.id), name: String(r.name), when: String(r.when), yearly: r.yearly === true || r.yearly === 'TRUE',
-    year: r.year === '' ? null : Number(r.year), check: String(r.check || ''), link: String(r.link || ''), tags: String(r.tags || ''),
-    note: String(r.note || ''), star: r.star === true || r.star === 'TRUE', resolved: r.resolved ? JSON.parse(r.resolved) : {},
-    updated: Number(r.updated) || 0, deleted: r.deleted === true || r.deleted === 'TRUE'
-  }));
+  const items = rows_(sheet_('Items')).map(r => {
+    const o = {};
+    Object.keys(r).forEach(k => {
+      const v = r[k];
+      if (k === 'resolved') o[k] = v ? JSON.parse(v) : {};
+      else if (k === 'year') o[k] = v === '' ? null : Number(v);
+      else if (k === 'updated') o[k] = Number(v) || 0;
+      else if (v === true || v === false) o[k] = v;
+      else if (v === 'TRUE' || v === 'FALSE') o[k] = v === 'TRUE';
+      else o[k] = String(v);
+    });
+    return o;
+  });
   const weeks = {};
   rows_(sheet_('Weeks')).forEach(r => { const k = String(r.week); const o = {}; Object.keys(r).forEach(c => { if (c !== 'week') o[c] = c === 'updated' ? Number(r[c]) || 0 : String(r[c]); }); weeks[k] = o; });
   const quarters = {};
@@ -58,8 +66,10 @@ function read_() {
 }
 
 function write_(d) {
-  const items = (d.items || []).map(i => ITEM_COLS.map(c => c === 'resolved' ? JSON.stringify(i.resolved || {}) : (i[c] == null ? '' : i[c])));
-  put_(sheet_('Items'), ITEM_COLS, items);
+  const extra = unique_((d.items || []).map(i => Object.keys(i))).filter(k => ITEM_COLS.indexOf(k) < 0);
+  const icols = ITEM_COLS.concat(extra);
+  const items = (d.items || []).map(i => icols.map(c => c === 'resolved' ? JSON.stringify(i.resolved || {}) : (i[c] == null ? '' : i[c])));
+  put_(sheet_('Items'), icols, items);
   const wk = Object.keys(d.weeks || {}).sort();
   const wcols = ['week'].concat(unique_(wk.map(k => Object.keys(d.weeks[k]))));
   put_(sheet_('Weeks'), wcols, wk.map(k => wcols.map(c => c === 'week' ? k : (d.weeks[k][c] == null ? '' : d.weeks[k][c]))));

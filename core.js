@@ -212,7 +212,7 @@
     opts = opts || {};
     const yr = opts.withYear ? ' ' + o.start.getUTCFullYear() : '';
     switch (o.kind) {
-      case 'window': return '~' + o.part + '-' + MONS[o.start.getUTCMonth()] + yr;
+      case 'window': return '~' + o.part + (o.part === 'mid' ? '-' : ' ') + MONS[o.start.getUTCMonth()] + yr;
       case 'month': return '~' + MONS[o.start.getUTCMonth()] + (+o.start !== +D(o.end.getUTCFullYear(), o.end.getUTCMonth(), 1) && o.end.getUTCMonth() !== o.start.getUTCMonth() ? '–' + MONS[o.end.getUTCMonth()] : '') + yr;
       case 'week': return (+o.start === +add(o.end, -6) ? 'week of ' : '') + md(o.start) + (+o.start === +add(o.end, -6) ? '' : '–' + md(o.end)) + yr;
       default:

@@ -7,6 +7,7 @@ const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const now = () => Date.now();
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const P = {
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
@@ -63,7 +64,7 @@ function normalize(s) {
   s.settings.markers = Object.assign(DEFAULT_SETTINGS().markers, s.settings.markers || {});
   s.settings.sync = Object.assign({ url: '', key: '' }, s.settings.sync || {});
   s.weeks = s.weeks || {}; s.quarters = s.quarters || {};
-  s.items.forEach(i => { i.resolved = i.resolved || {}; });
+  s.items.forEach(i => { i.resolved = i.resolved || {}; i.skipFind = !!i.skipFind; i.star = !!i.star; i.yearly = !!i.yearly; });
   return s;
 }
 let state = load() || seed();
@@ -124,7 +125,7 @@ function renderList() {
   const f = ui.filter, Y = ui.year;
   const segs = [['all', 'All'], ['approx', 'Approx'], ['check', 'To check'], ['upcoming', 'Upcoming']];
   let h = navBar(
-    f === 'upcoming' ? '' : '<button class="nb" data-act="py" aria-label="Previous year">' + ic('cl') + '</button><button class="nb" data-act="ny" aria-label="Next year">' + ic('cr') + '</button>',
+    (f === 'upcoming' || f === 'check') ? '' : '<button class="nb" data-act="py" aria-label="Previous year">' + ic('cl') + '</button><button class="nb" data-act="ny" aria-label="Next year">' + ic('cr') + '</button>' + (Y !== C.today().getUTCFullYear() ? '<button class="nb" data-act="ty">Today</button>' : ''),
     phoneMenu());
   h += '<h1 class="title">' + (f === 'upcoming' ? 'Upcoming' : f === 'check' ? 'To check' : Y) + '</h1>';
   h += '<div class="seg" role="group" aria-label="Filter">' + segs.map(s => '<button data-filter="' + s[0] + '" aria-pressed="' + (f === s[0]) + '">' + s[1] + '</button>').join('') + '</div>';
@@ -164,12 +165,12 @@ function listBody() {
       const it = o.item, isDue = due.has(it.id);
       const tags = String(it.tags || '').split(',').map(x => x.trim()).filter(Boolean);
       const meta = [it.note, it.yearly ? 'every year' : '', isDue ? 'check now' : (it.check && o.approx && !o.resolved ? 'check in ' + it.check : '')].filter(Boolean).join(' · ');
-      h += '<button class="row" data-edit="' + it.id + '" data-y="' + o.start.getUTCFullYear() + '"><div class="main"><div class="nm">' + esc(it.name) + (it.star ? ' <span class="ac" aria-label="In Year Map">•</span>' : '') + tags.map(x => '<span class="tagpill">' + esc(x) + '</span>').join('') + '</div>' + (meta ? '<div class="meta' + (isDue ? ' ac' : '') + '">' + esc(meta) + '</div>' : '') + '</div><div class="rt' + (o.approx && !o.resolved ? ' it' : '') + '">' + esc(C.label(o)) + '</div>' + (isDue ? '<span class="chk">' + ic('search', 's') + '</span>' : '') + '</button>';
+      h += '<button class="row" data-edit="' + it.id + '" data-y="' + o.start.getUTCFullYear() + '"><div class="main"><div class="nm">' + esc(it.name) + (it.star ? ' <span class="ac" aria-label="In Quarter Map">•</span>' : '') + tags.map(x => '<span class="tagpill">' + esc(x) + '</span>').join('') + '</div>' + (meta ? '<div class="meta' + (isDue ? ' ac' : '') + '">' + esc(meta) + '</div>' : '') + '</div><div class="rt' + (o.approx && !o.resolved ? ' it' : '') + '">' + esc(C.label(o)) + '</div>' + (isDue ? '<span class="chk">' + ic('search', 's') + '</span>' : '') + '</button>';
     });
     h += '</div>';
   });
   if (undated.length) {
-    h += '<div class="cap">Needs a date format</div><div class="grp">' + undated.map(it => '<button class="row" data-edit="' + it.id + '"><div class="main"><div class="nm">' + esc(it.name) + '</div><div class="meta" style="color:var(--red)">' + esc(it.when || 'No date') + '</div></div></button>').join('') + '</div>';
+    h += '<div class="cap">No date yet</div><div class="grp">' + undated.map(it => '<button class="row" data-edit="' + it.id + '"><div class="main"><div class="nm">' + esc(it.name) + '</div><div class="meta"' + (it.when ? ' style="color:var(--red)"' : '') + '>' + esc(it.when ? 'Can’t read “' + it.when + '” · tap to fix' : 'Add a date when you have one') + '</div></div><span class="chev">' + ic('cr', 's') + '</span></button>').join('') + '</div>';
   }
   return h;
 }
@@ -208,9 +209,9 @@ function renderQuarter() {
 function renderYear() {
   const Y = ui.year, S = state.settings;
   const rows = C.quarterRows(state, Y);
-  let h = navBar('<button class="nb" data-act="py" aria-label="Previous year">' + ic('cl') + '</button><button class="nb" data-act="ny" aria-label="Next year">' + ic('cr') + '</button>',
+  let h = navBar('<button class="nb" data-act="py" aria-label="Previous year">' + ic('cl') + '</button><button class="nb" data-act="ny" aria-label="Next year">' + ic('cr') + '</button>' + (Y !== C.today().getUTCFullYear() ? '<button class="nb" data-act="ty">Today</button>' : ''),
     '<button class="nb" data-act="copyyear">' + ic('copy', 's') + ' Copy</button>' + phoneMenu());
-  h += '<h1 class="title">' + Y + '</h1><p class="subt">Quarter Map · items marked “Show in Year Map” appear in Notes</p>';
+  h += '<h1 class="title">' + Y + '</h1><p class="subt">Quarter Map · items marked “Show in Quarter Map” appear in Notes</p>';
   h += '<div class="mapnarrow">' + rows.map((x, i) => {
     const vals = S.quarterFields.map(f => x.data[f.name] ? '<div style="display:flex;gap:8px"><span class="sec small" style="width:56px;flex:none">' + esc(f.name) + '</span><span>' + esc(x.data[f.name]) + '</span></div>' : '').join('');
     return '<div class="cap' + (i ? '' : ' first') + '">' + x.label + ' · ' + x.dates + (x.status === 'current' ? ' · now' : '') + '</div><div class="grp"><button class="row wk ' + (x.status === 'current' ? 'cur' : x.status) + '" data-editq="' + x.key + '"><div class="main">' + (vals || '<span class="sec">Add role and modes</span>') + (x.notes ? '<div class="meta" style="margin-top:4px">' + esc(x.notes) + '</div>' : '') + '</div><span class="chev">' + ic('cr', 's') + '</span></button><button class="row tap" data-goq="' + x.q + '"><span class="ac small">Open Week Map</span></button></div>';
@@ -223,10 +224,17 @@ function renderYear() {
   return h;
 }
 
+let lastKey = '', navDir = '';
 function render() {
   renderChrome();
   const v = $('#view');
+  const key = ui.view + ':' + ui.year + ':' + (ui.view === 'quarter' ? ui.q : '') + ':' + (ui.view === 'list' ? ui.filter : '');
   v.innerHTML = ui.view === 'list' ? renderList() : ui.view === 'year' ? renderYear() : renderQuarter();
+  if (lastKey && key !== lastKey && !reduced()) {
+    v.classList.remove('anim-l', 'anim-r', 'anim-f'); void v.offsetWidth;
+    v.classList.add(navDir === 'next' ? 'anim-l' : navDir === 'prev' ? 'anim-r' : 'anim-f');
+  }
+  lastKey = key; navDir = '';
   saveUI();
 }
 function renderListBody() { const b = $('#listbody'); if (b) b.innerHTML = listBody(); }
@@ -240,6 +248,7 @@ function openSheet(html, onMount) {
   ov.addEventListener('mousedown', e => { if (e.target === ov) closeSheet(); });
   $('#sheets').appendChild(ov);
   sheetStack.push({ ov, prevFocus: document.activeElement });
+  document.documentElement.classList.add('locked');
   if (onMount) onMount(ov.firstChild);
   const first = ov.querySelector('[autofocus]') || ov.querySelector('input,select,textarea,button');
   if (first && window.matchMedia('(min-width:700px)').matches) setTimeout(() => first.focus(), 30);
@@ -247,7 +256,9 @@ function openSheet(html, onMount) {
 }
 function closeSheet() {
   const s = sheetStack.pop(); if (!s) return;
-  s.ov.remove();
+  if (!sheetStack.length) document.documentElement.classList.remove('locked');
+  if (reduced()) s.ov.remove();
+  else { s.ov.classList.add('closing'); setTimeout(() => s.ov.remove(), 200); }
   if (s.prevFocus && s.prevFocus.focus) try { s.prevFocus.focus(); } catch (e) {}
 }
 const head = (title, left, right) => '<div class="grab"></div><div class="shead"><div>' + (left || '<button class="nb" data-close>Cancel</button>') + '</div><div class="t">' + esc(title) + '</div><div class="r">' + (right || '') + '</div></div>';
@@ -275,7 +286,7 @@ function pickYearFor(when, yearly, ctxYear) {
 
 function editItem(id, occYear) {
   const isNew = !id;
-  const it = isNew ? { id: uid(), name: '', when: '', yearly: false, year: null, check: '', link: '', tags: ui.tag || '', note: '', star: false, resolved: {} } : JSON.parse(JSON.stringify(state.items.find(i => i.id === id)));
+  const it = isNew ? { id: uid(), name: '', when: '', yearly: false, year: null, check: '', link: '', tags: ui.tag || '', note: '', star: false, resolved: {}, skipFind: false } : JSON.parse(JSON.stringify(state.items.find(i => i.id === id)));
   const ctxY = occYear || it.year || yearOfContext();
   let calOpen = false, helpOpen = false, calMonth = null, pick = [];
   const months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -294,7 +305,9 @@ function editItem(id, occYear) {
       (helpOpen ? HELP : '') + (calOpen ? '<div id="calbox">' + calHtml() + '</div>' : '') +
       '<div class="cap">Options</div><div class="grp">' +
       '<div class="f"><span class="lb" id="l-yr">Every year</span>' + sw('e-yearly', it.yearly, 'Every year') + '</div>' +
-      '<div class="f"><span class="lb">Show in Year Map</span>' + sw('e-star', it.star, 'Show in Year Map') + '</div>' +
+      '<div class="f"><span class="lb">Show in Quarter Map</span>' + sw('e-star', it.star, 'Show in Quarter Map') + '</div>' +
+      '<div class="f"><span class="lb">Skip in Find dates</span>' + sw('e-skip', it.skipFind, 'Skip in Find dates') + '</div>' +
+      '<div class="fnote">Quarter Map: also list it in the Year page summary. Skip: leave it out of Find dates even while approximate.</div>' +
       '</div>' +
       (showRes ? '<div class="cap">Exact dates for ' + ctxY + '</div><div class="grp"><div class="f"><label for="e-res">' + ctxY + '</label><input id="e-res" value="' + esc(it.resolved[ctxY] || '') + '" placeholder="e.g. 3/2–3/10" autocomplete="off"></div><div class="fnote ' + (rp ? (rp.error ? 'bad' : 'ok') : '') + '" id="e-resp">' + (rp ? esc(rp.error || '→ ' + C.describe(rp)) : 'Fill in once the real dates are announced. Next year goes back to ' + esc(it.when) + '.') + '</div></div>' : '') +
       '<div class="cap">Details</div><div class="grp">' +
@@ -339,6 +352,7 @@ function editItem(id, occYear) {
     it.when = $('#e-when', el).value.trim();
     it.yearly = $('#e-yearly', el).checked;
     it.star = $('#e-star', el).checked;
+    it.skipFind = $('#e-skip', el).checked;
     it.check = $('#e-check', el).value;
     it.link = $('#e-link', el).value.trim();
     it.tags = $('#e-tags', el).value.trim();
@@ -469,7 +483,7 @@ function editQuarter(key) {
   const el = openSheet(head(Y + ' · Q' + Q, null, '<button class="nb" data-save style="font-weight:600">Done</button>') +
     '<div class="grp">' + S.quarterFields.map((f, i) => '<div class="f"><label for="q-' + i + '">' + esc(f.name) + '</label><input id="q-' + i + '" data-field="' + esc(f.name) + '" value="' + esc(d[f.name] || '') + '" autocomplete="off"></div>').join('') +
     '<div class="f col"><label for="q-note" class="small sec" style="padding-top:6px">Quarter note</label><textarea id="q-note" rows="4" placeholder="Characteristics, context">' + esc(d.note || '') + '</textarea></div></div>' +
-    '<p class="sec small" style="padding:8px 16px">Items marked “Show in Year Map” are added to Notes automatically.</p>' +
+    '<p class="sec small" style="padding:8px 16px">Items marked “Show in Quarter Map” are added to Notes automatically.</p>' +
     '<div class="btns"><button class="btn" data-open>Open Week Map</button></div>');
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -486,54 +500,81 @@ function editQuarter(key) {
 /* ---------- prompt & import ---------- */
 function promptSheet() {
   let Y = ui.year;
-  const build = () => {
-    const occ = C.allOccurrences(items(), C.D(Y, 0, 1), C.D(Y, 11, 31), mode()).filter(o => o.approx && !o.resolved && o.start.getUTCFullYear() === Y);
-    const seen = new Set(); const list = [];
-    occ.forEach(o => { if (!seen.has(o.item.id)) { seen.add(o.item.id); list.push(o); } });
-    const text = 'Find the ' + Y + ' dates for the events below. Check official sources.\n' +
-      'Reply with one line per event in exactly this format, and nothing else:\n' +
-      'Name | date | source\n' +
-      'Write dates as M/D or M/D–M/D. If dates are not announced yet, write TBA.\n\n' +
-      list.map(o => '- ' + o.item.name + ' (usually ' + C.label(o).replace(/^~/, '') + ')').join('\n');
-    return { text, n: list.length };
-  };
+  const off = new Set();          // unticked for this session
   let proposals = [];
+  const open = () => {
+    const occ = C.allOccurrences(items(), C.D(Y, 0, 1), C.D(Y, 11, 31), mode()).filter(o => o.approx && !o.resolved && o.start.getUTCFullYear() === Y && !o.item.skipFind);
+    const seen = new Set(), list = [];
+    occ.forEach(o => { if (!seen.has(o.item.id)) { seen.add(o.item.id); list.push(o); } });
+    return list;
+  };
+  const promptText = list => 'Find the ' + Y + ' dates for the events below. Check official sources.\n' +
+    'Reply with one line per event in exactly this format, and nothing else:\n' +
+    'Name | date | source\n' +
+    'Write dates as M/D or M/D–M/D. If dates are not announced yet, write TBA.\n\n' +
+    list.map(o => '- ' + o.item.name + ' (usually ' + C.label(o).replace(/^~/, '') + ')').join('\n');
   const html = () => {
-    const b = build();
+    const list = open(), on = list.filter(o => !off.has(o.item.id));
     return head('Find dates', '<button class="nb" data-close>Close</button>') +
       '<div class="grp"><div class="f"><label for="p-y">Year</label><select id="p-y">' + [Y - 1, Y, Y + 1, Y + 2].map(y => '<option' + (y === Y ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></div></div>' +
-      '<div class="cap">1 · Copy this into Claude</div>' +
-      (b.n ? '<textarea class="code" id="p-text" readonly aria-label="Prompt">' + esc(b.text) + '</textarea><div class="btns"><button class="btn pri" data-copyp>' + ic('copy', 's') + 'Copy prompt (' + b.n + ' items)</button></div>' : '<div class="empty">No approximate items in ' + Y + '.</div>') +
-      '<div class="cap">2 · Paste the reply</div>' +
+      (list.length ?
+        '<div class="cap">1 · Choose what to look up</div><div class="grp">' + list.map(o => '<label class="row tap" style="cursor:pointer"><input type="checkbox" data-pick="' + o.item.id + '"' + (off.has(o.item.id) ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--ac);flex:none"><div class="main"><div class="nm">' + esc(o.item.name) + '</div></div><span class="rt it">' + esc(C.label(o)) + '</span></label>').join('') + '</div>' +
+        '<div class="fnote">Untick to leave something out this time. To leave it out for good, turn on “Skip in Find dates” on the item.</div>' +
+        '<div class="cap">2 · Copy this into Claude</div><textarea class="code" id="p-text" readonly aria-label="Prompt">' + esc(promptText(on)) + '</textarea>' +
+        '<div class="btns"><button class="btn pri" data-copyp' + (on.length ? '' : ' aria-disabled="true"') + '>' + ic('copy', 's') + 'Copy prompt (' + on.length + ')</button></div>'
+        : '<div class="empty">Nothing approximate left in ' + Y + '. Items with real dates, or set to skip, aren’t included.</div>') +
+      '<div class="cap">' + (list.length ? '3' : '1') + ' · Paste the reply</div>' +
       '<textarea class="code" id="p-in" placeholder="Paris Fashion Week | 3/2–3/10 | fhcm.paris" aria-label="Reply to import"></textarea>' +
       '<div class="btns"><button class="btn" data-match>Review matches</button></div>' +
       '<div id="p-out">' + propHtml() + '</div>';
   };
   function propHtml() {
     if (!proposals.length) return '';
-    return '<div class="cap">3 · Approve</div><div class="grp">' + proposals.map((p, i) =>
-      '<div class="row"><div class="main"><div class="nm">' + esc(p.item ? p.item.name : p.name) + '</div><div class="meta' + (p.err ? '" style="color:var(--red)' : '') + '">' + esc(p.err || (p.desc + (p.src ? ' · ' + p.src : ''))) + '</div></div>' +
-      (p.err || p.done ? '<span class="sec small">' + (p.done ? 'Added' : '') + '</span>' : '<button class="btn pri" data-ok="' + i + '" style="height:32px;padding:0 12px">Approve</button><button class="btn" data-skip="' + i + '" style="height:32px;padding:0 12px">Skip</button>') + '</div>').join('') + '</div>' +
+    return '<div class="cap">Approve</div><div class="grp">' + proposals.map((p, i) =>
+      '<div class="row"><div class="main"><div class="nm">' + esc(p.item ? p.item.name + (p.hint ? ' · ' + p.hint : '') : p.name) + '</div><div class="meta"' + (p.err ? ' style="color:var(--red)"' : '') + '>' + esc(p.err || (p.desc + (p.src ? ' · ' + p.src : ''))) + '</div></div>' +
+      (p.done ? '<span class="ac small">Added</span>' : p.err ? '' : '<button class="btn pri" data-ok="' + i + '" style="height:32px;padding:0 12px">Approve</button><button class="btn" data-skip="' + i + '" style="height:32px;padding:0 12px">Skip</button>') + '</div>').join('') + '</div>' +
       (proposals.some(p => !p.err && !p.done) ? '<div class="btns"><button class="btn" data-okall>Approve all</button></div>' : '');
   }
+  // pick the best item for a reply line: same name, approximate in Y, nearest to the proposed date
+  function matchItem(name, p) {
+    const nm = name.toLowerCase().trim();
+    let cands = items().filter(i => i.name.toLowerCase() === nm);
+    if (!cands.length) cands = items().filter(i => i.name.toLowerCase().startsWith(nm) || nm.startsWith(i.name.toLowerCase()));
+    if (!cands.length) cands = items().filter(i => nm.length > 3 && (i.name.toLowerCase().includes(nm) || nm.includes(i.name.toLowerCase())));
+    if (!cands.length) return null;
+    if (!p || cands.length === 1) return cands[0];
+    let best = null, bestD = Infinity;
+    cands.forEach(it => {
+      C.occurrences(it, C.D(Y, 0, 1), C.D(Y, 11, 31), mode()).forEach(o => {
+        const mid = (o.start.getTime() + o.end.getTime()) / 2, d = Math.abs(mid - p.start.getTime()) - (o.approx && !o.resolved ? 1e12 : 0);
+        if (d < bestD) { bestD = d; best = it; }
+      });
+    });
+    return best || cands[0];
+  }
   const el = openSheet(html());
-  el.addEventListener('change', e => { if (e.target.id === 'p-y') { Y = +e.target.value; proposals = []; el.innerHTML = html(); } });
+  const re = () => { const st = el.scrollTop, inp = $('#p-in', el) ? $('#p-in', el).value : ''; el.innerHTML = html(); el.scrollTop = st; if (inp) $('#p-in', el).value = inp; };
+  el.addEventListener('change', e => {
+    if (e.target.id === 'p-y') { Y = +e.target.value; proposals = []; off.clear(); re(); return; }
+    if (e.target.dataset.pick) { if (e.target.checked) off.delete(e.target.dataset.pick); else off.add(e.target.dataset.pick); re(); }
+  });
   el.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-close')) return closeSheet();
-    if (b.hasAttribute('data-copyp')) { await copy($('#p-text', el).value); return; }
+    if (b.hasAttribute('data-copyp')) { if (b.getAttribute('aria-disabled')) { toast('Tick at least one item'); return; } await copy($('#p-text', el).value); return; }
     if (b.hasAttribute('data-match')) {
       const txt = $('#p-in', el).value;
       proposals = txt.split('\n').map(l => l.trim().replace(/^[-*•]\s*/, '')).filter(l => l.includes('|')).map(l => {
-        const [name, date, src] = l.split('|').map(s => (s || '').trim());
-        const nm = name.toLowerCase();
-        const cands = items().filter(i => i.name.toLowerCase() === nm);
-        const item = cands[0] || items().find(i => i.name.toLowerCase().includes(nm) || nm.includes(i.name.toLowerCase()));
-        if (!item) return { name, err: 'No matching item' };
-        if (!date || /tba|tbd|unknown/i.test(date)) return { item, err: 'Not announced yet' };
-        const p = C.parseWhen(date, Y, mode());
+        const [name, date, src] = l.split('|').map(x => (x || '').trim());
+        const unknown = !date || /tba|tbd|unknown|not announced/i.test(date);
+        const p = unknown ? null : C.parseWhen(date, Y, mode());
+        const item = matchItem(name, p && !p.error ? p : null);
+        if (!item) return { name, err: 'No matching item in your list' };
+        if (unknown) return { item, err: 'Not announced yet' };
         if (!p || p.error) return { item, err: 'Could not read “' + date + '”' };
-        return { item, date, desc: C.describe(p), src };
+        const same = items().filter(i => i.name.toLowerCase() === item.name.toLowerCase()).length > 1;
+        const occ = same ? C.occurrences(item, C.D(Y, 0, 1), C.D(Y, 11, 31), mode())[0] : null;
+        return { item, date, desc: C.describe(p), src, hint: occ ? 'usually ' + C.label(occ).replace(/^~/, '') : '' };
       });
       if (!proposals.length) toast('Paste lines like: Name | 3/2–3/10 | source');
       $('#p-out', el).innerHTML = propHtml(); return;
@@ -543,12 +584,13 @@ function promptSheet() {
       const it = state.items.find(x => x.id === p.item.id);
       if (it.yearly) it.resolved[Y] = p.date;
       else { it.when = p.date; it.year = Y; }
-      if (p.src && !it.link && /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}/i.test(p.src)) it.link = p.src;
+      if (p.src && !it.link && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(p.src)) it.link = p.src;
       it.updated = now(); p.done = true; state.touched = true;
     };
-    if (b.dataset.ok) { apply(+b.dataset.ok); save(); render(); $('#p-out', el).innerHTML = propHtml(); return; }
+    const after = () => { save(); render(); const keep = $('#p-in', el).value; const st = el.scrollTop; el.innerHTML = html(); el.scrollTop = st; $('#p-in', el).value = keep; };
+    if (b.dataset.ok) { apply(+b.dataset.ok); after(); return; }
     if (b.dataset.skip) { proposals.splice(+b.dataset.skip, 1); $('#p-out', el).innerHTML = propHtml(); return; }
-    if (b.hasAttribute('data-okall')) { proposals.forEach((_, i) => apply(i)); save(); render(); $('#p-out', el).innerHTML = propHtml(); toast('Dates added'); }
+    if (b.hasAttribute('data-okall')) { proposals.forEach((_, i) => apply(i)); after(); toast('Dates added'); }
   });
 }
 
@@ -567,7 +609,7 @@ function settingsSheet() {
     '</div><div class="btns"><button class="btn" data-wfadd>Add week field</button></div>' +
     '<div class="cap">Quarter fields</div><div class="grp"><div class="f"><label for="s-qf">Fields</label><input id="s-qf" value="' + esc(S.quarterFields.map(f => f.name).join(', ')) + '" placeholder="Role, Modes"></div></div>' +
     '<div class="cap">Week Map columns</div><div class="grp">' + colsHtml(S.weekCols, 'weekCols') + '</div>' +
-    '<div class="cap">Year Map columns</div><div class="grp">' + colsHtml(S.quarterCols, 'quarterCols') + '</div>' +
+    '<div class="cap">Quarter Map columns</div><div class="grp">' + colsHtml(S.quarterCols, 'quarterCols') + '</div>' +
     '<div class="cap">Copying</div><div class="grp">' +
     '<div class="f"><label for="s-page">Page link</label><input id="s-page" value="' + esc(S.pagePattern) + '" placeholder="[[{year}-Q{q}]]"></div>' +
     '<div class="f"><label for="s-sep">Separator</label><input id="s-sep" value="' + esc(S.sep) + '"></div>' +
@@ -578,7 +620,7 @@ function settingsSheet() {
     '</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1 · Keyboard: N new item · / search · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.1 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -629,7 +671,9 @@ function settingsSheet() {
     if (S.quarterFieldsNew) {
       const names = S.quarterFieldsNew; delete S.quarterFieldsNew;
       const old = S.quarterFields.map(f => f.name);
+      if (old.length === names.length) old.forEach((o, i) => { if (o !== names[i]) S._qrenames = (S._qrenames || []).concat([[o, names[i]]]); });
       S.quarterFields = names.map(n => ({ name: n }));
+      (S._qrenames || []).forEach(([o, n]) => S.quarterCols.forEach(c => { if (c.key === 'f:' + o) { c.key = 'f:' + n; if (c.label === o) c.label = n; } }));
       old.filter(n => !names.includes(n)).forEach(n => { S.quarterCols = S.quarterCols.filter(c => c.key !== 'f:' + n); });
       names.filter(n => !old.includes(n)).forEach(n => { S.quarterCols.splice(Math.max(0, S.quarterCols.length - 2), 0, { key: 'f:' + n, label: n, on: true }); });
     }
@@ -638,6 +682,8 @@ function settingsSheet() {
     applyFieldRenames();
     (S._renames || []).forEach(([o, n]) => { Object.values(state.weeks).forEach(w => { if (o in w) { w[n] = w[o]; delete w[o]; w.updated = now(); } }); });
     delete S._renames;
+    (S._qrenames || []).forEach(([o, n]) => { Object.values(state.quarters).forEach(q => { if (o in q) { q[n] = q[o]; delete q[o]; q.updated = now(); } }); });
+    delete S._qrenames;
     const syncChanged = S.sync.url !== state.settings.sync.url || S.sync.key !== state.settings.sync.key;
     S.updated = now();
     state.settings = S; save();
@@ -682,7 +728,8 @@ function toast(msg, action, fn) {
   t.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button>' + esc(action) + '</button>' : '');
   t.classList.add('on');
   if (action) t.querySelector('button').onclick = () => { t.classList.remove('on'); fn(); };
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 5000 : 1800);
+  t.classList.remove('out');
+  clearTimeout(toastT); toastT = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.classList.remove('on', 'out'), 180); }, action ? 5000 : 1800);
 }
 
 /* ---------- sync ---------- */
@@ -745,11 +792,12 @@ document.addEventListener('click', e => {
   const a = d.act;
   if (!a) return;
   if (a === 'new') editItem(null);
-  if (a === 'py') { ui.year--; render(); }
-  if (a === 'ny') { ui.year++; render(); }
-  if (a === 'pq') { if (--ui.q < 1) { ui.q = 4; ui.year--; } render(); }
-  if (a === 'nq') { if (++ui.q > 4) { ui.q = 1; ui.year++; } render(); }
-  if (a === 'tq') { const c = C.quarterOf(C.today(), mode()); ui.year = c.year; ui.q = c.q; render(); }
+  if (a === 'py') { ui.year--; navDir = 'prev'; render(); }
+  if (a === 'ny') { ui.year++; navDir = 'next'; render(); }
+  if (a === 'pq') { if (--ui.q < 1) { ui.q = 4; ui.year--; } navDir = 'prev'; render(); }
+  if (a === 'nq') { if (++ui.q > 4) { ui.q = 1; ui.year++; } navDir = 'next'; render(); }
+  if (a === 'tq') { const c = C.quarterOf(C.today(), mode()); navDir = (c.year * 4 + c.q) > (ui.year * 4 + ui.q) ? 'next' : 'prev'; ui.year = c.year; ui.q = c.q; render(); }
+  if (a === 'ty') { const y = C.today().getUTCFullYear(); navDir = y > ui.year ? 'next' : 'prev'; ui.year = y; render(); }
   if (a === 'copyweek') copy(C.weekMarkdown(state, ui.year, ui.q));
   if (a === 'copyweektext') copy(C.weekText(state, ui.year, ui.q));
   if (a === 'copyyear') copy(C.quarterMarkdown(state, ui.year));
@@ -764,6 +812,11 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && !typing && document.activeElement && document.activeElement.matches('tr[data-week],tr[data-editq]')) { e.preventDefault(); document.activeElement.click(); return; }
   if (typing || sheetStack.length || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); editItem(null); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const nx = e.key === 'ArrowRight';
+    if (ui.view === 'quarter') document.querySelector('[data-act=' + (nx ? 'nq' : 'pq') + ']').click();
+    else if (ui.filter !== 'upcoming' && ui.filter !== 'check') document.querySelector('[data-act=' + (nx ? 'ny' : 'py') + ']').click();
+  }
   if (e.key === '/') { e.preventDefault(); if (ui.view !== 'list') { ui.view = 'list'; render(); } const q = $('#q'); if (q) q.focus(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { ui.search = e.target.value; renderListBody(); } });
