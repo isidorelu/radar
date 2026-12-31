@@ -244,7 +244,10 @@
   }
 
   /* Map building. ctx = {state, year, q, today} */
-  function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, ' '); }
+  function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, '<br>'); }
+  // highlight each line of a cell separately so ==…== never spans a <br>
+  const mark = (v, m) => v.split('<br>').map((p, i) => p ? '==' + (i ? '' : m) + p + '==' : p).join('<br>');
+  const sepOf = v => v === 'br' ? '\n' : (v || ' • ');
   function itemName(it) { return it.name + (it.note ? ' (' + it.note + ')' : ''); }
   function anchor(o) {
     if (o.kind === 'window') return D(o.start.getUTCFullYear(), o.start.getUTCMonth(), { early: 5, mid: 15, late: 25 }[o.part]);
@@ -289,7 +292,7 @@
       const parts = [];
       if (x.data.note) parts.push(x.data.note);
       x.auto.forEach(a => parts.push(a.s));
-      x.notes = parts.join(S.sep || ' • ');
+      x.notes = parts.join(sepOf(S.sepWeek || S.sep));
     });
     return { rows, extra, range: r };
   }
@@ -311,7 +314,7 @@
     const lines = wr.rows.map(x => '| ' + cols.map(c => {
       let v = esc(cell(c, x, S));
       if (c.key === 'week' && S.boldWeek && v) v = '**' + v + '**';
-      if (!opts.plain && S.markers.on && v && x.status !== 'future') v = '==' + (x.status === 'current' ? S.markers.current : S.markers.past) + v + '==';
+      if (!opts.plain && S.markers.on && v && x.status !== 'future') v = mark(v, x.status === 'current' ? S.markers.current : S.markers.past);
       return v;
     }).join(' | ') + ' |');
     let out = [head, sep].concat(lines).join('\n');
@@ -322,7 +325,7 @@
     const S = state.settings, cols = S.weekCols.filter(c => c.on && c.key !== 'iso');
     const wr = weekRows(state, year, q);
     let out = year + ' · Q' + q + '\n';
-    wr.rows.forEach(x => { out += cols.map(c => cell(c, x, S)).filter(Boolean).join(' · ') + (x.status === 'current' ? '  ← now' : '') + '\n'; });
+    wr.rows.forEach(x => { out += cols.map(c => String(cell(c, x, S)).replace(/\n/g, ' · ')).filter(Boolean).join(' · ') + (x.status === 'current' ? '  ← now' : '') + '\n'; });
     if (wr.extra.length) out += 'Also: ' + wr.extra.join(' • ') + '\n';
     return out;
   }
@@ -334,14 +337,14 @@
       const key = year + '-Q' + q, data = state.quarters[key] || {};
       const occ = allOccurrences(state.items.filter(i => i.star), r.start, r.end, mode)
         .filter(o => { const an = anchor(o); return an >= r.start && an <= r.end; });
-      const auto = occ.map(o => itemName(o.item) + ' ' + label(o, { short: true }));
-      const parts = []; if (data.note) parts.push(data.note); if (auto.length) parts.push(auto.join(' · '));
+      const auto = occ.map(o => itemName(o.item) + (S.qDates ? ' ' + label(o, { short: true }) : ''));
+      const parts = []; if (data.note) parts.push(data.note); auto.forEach(a => parts.push(a));
       const endY = r.end.getUTCFullYear();
       return {
         q, key, data, r,
         label: 'Q' + q,
         dates: md(r.start) + '–' + md(r.end) + (endY !== r.start.getUTCFullYear() ? '/' + String(endY).slice(2) : ''),
-        notes: parts.join(S.sep || ' • '),
+        notes: parts.join(sepOf(S.sepQuarter || S.sep)),
         page: (S.pagePattern || '').replace('{year}', year).replace('{q}', q),
         status: t > r.end ? 'past' : (t >= r.start ? 'current' : 'future')
       };
@@ -364,7 +367,7 @@
     return [head, sep].concat(rows.map(x => '| ' + cols.map(c => {
       let v = esc(qcell(c, x));
       if (c.key === 'page') v = x.page;
-      if (!opts.plain && S.markers.on && v && x.status !== 'future' && c.key !== 'page') v = '==' + (x.status === 'current' ? S.markers.current : S.markers.past) + v + '==';
+      if (!opts.plain && S.markers.on && v && x.status !== 'future' && c.key !== 'page') v = mark(v, x.status === 'current' ? S.markers.current : S.markers.past);
       return v;
     }).join(' | ') + ' |')).join('\n');
   }
