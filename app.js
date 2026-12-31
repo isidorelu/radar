@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS = () => ({
     { key: 'quarter', label: 'Quarter', on: true }, { key: 'dates', label: 'Dates', on: true }, { key: 'f:Role', label: 'Role', on: true },
     { key: 'f:Modes', label: 'Modes', on: true }, { key: 'notes', label: 'Notes', on: true }, { key: 'page', label: 'Page', on: true }
   ],
-  pagePattern: '[[{year}-Q{q}]]', sep: ' • ', sepWeek: ' • ', sepQuarter: 'br', qDates: false, boldWeek: true,
+  pagePattern: '[[{year}-Q{q}]]', sep: ' • ', boldWeek: true,
   markers: { on: true, current: '🟢', past: '🟡' },
   sync: { url: '', key: '' }, updated: 0
 });
@@ -62,6 +62,7 @@ function normalize(s) {
   const d = DEFAULT_SETTINGS();
   s.settings = Object.assign(d, s.settings || {});
   s.settings.markers = Object.assign(DEFAULT_SETTINGS().markers, s.settings.markers || {});
+  delete s.settings.sepWeek; delete s.settings.sepQuarter; delete s.settings.qDates;
   s.settings.sync = Object.assign({ url: '', key: '' }, s.settings.sync || {});
   s.weeks = s.weeks || {}; s.quarters = s.quarters || {};
   s.items.forEach(i => { i.resolved = i.resolved || {}; i.skipFind = !!i.skipFind; i.star = !!i.star; i.yearly = !!i.yearly; });
@@ -452,7 +453,7 @@ function editWeek(key) {
     }).join('') +
     '<div class="f col"><label for="w-note" class="small sec" style="padding-top:6px">Week note</label><textarea id="w-note" rows="3" placeholder="Plans for this week (items from your list are added automatically)">' + esc(d.note || '') + '</textarea></div></div>' +
     (later.length ? '<div class="cap">Apply Mode and other fields to</div><div class="grp"><div class="f"><label for="w-span">Weeks</label><select id="w-span"><option value="">This week only</option>' + later.map(l => '<option value="' + l.w.key + '">Through ' + l.label + ' (' + l.dates + ')</option>').join('') + '</select></div></div>' : '') +
-    (x.auto.length ? '<div class="cap">From your list</div><div class="grp">' + x.auto.map(a => '<div class="row"><span class="sec small">' + esc(a.s) + '</span></div>').join('') + '</div>' : '');
+    (x.auto.length ? '<div class="cap">From your list</div><div class="grp">' + x.auto.map(a => '<div class="row"><span class="sec small">' + esc(a.d || a.s) + '</span></div>').join('') + '</div>' : '');
   const el = openSheet(html());
   el.addEventListener('change', e => {
     if (e.target.value === '__new') {
@@ -681,8 +682,6 @@ function pasteSheet() {
 }
 
 /* ---------- settings ---------- */
-const SEPS = [[' • ', 'Bullet  •'], [' · ', 'Dot  ·'], ['br', 'Line break']];
-const sepSelect = (id, v) => '<select id="' + id + '">' + SEPS.map(o => '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
 function settingsSheet() {
   const S = JSON.parse(JSON.stringify(state.settings));
   const colsHtml = (arr, name) => arr.map((c, i) => '<div class="colrow"><input type="checkbox" data-con="' + name + ':' + i + '"' + (c.on ? ' checked' : '') + ' aria-label="Show column"><input type="text" data-clabel="' + name + ':' + i + '" value="' + esc(c.label) + '" aria-label="Column name"><span class="sec small">' + esc(c.key.startsWith('f:') ? 'field' : c.key) + '</span><button class="ibtn" data-up="' + name + ':' + i + '" aria-label="Move up">↑</button><button class="ibtn" data-dn="' + name + ':' + i + '" aria-label="Move down">↓</button></div>').join('');
@@ -700,9 +699,7 @@ function settingsSheet() {
     '<div class="cap">Quarter Map columns</div><div class="grp">' + colsHtml(S.quarterCols, 'quarterCols') + '</div>' +
     '<div class="cap">Copying</div><div class="grp">' +
     '<div class="f"><label for="s-page">Page link</label><input id="s-page" value="' + esc(S.pagePattern) + '" placeholder="[[{year}-Q{q}]]"></div>' +
-    '<div class="f"><label for="s-sepw">Week Map notes</label>' + sepSelect('s-sepw', S.sepWeek || S.sep || ' • ') + '</div>' +
-    '<div class="f"><label for="s-sepq">Quarter Map notes</label>' + sepSelect('s-sepq', S.sepQuarter || 'br') + '</div>' +
-    '<div class="f"><span class="lb">Dates in Quarter Map</span>' + sw('s-qd', S.qDates, 'Show dates in Quarter Map notes') + '</div>' +
+    '<div class="f"><label for="s-sep">Separator</label><input id="s-sep" value="' + esc(S.sep) + '"></div>' +
     '<div class="f"><span class="lb">Bold week label</span>' + sw('s-bold', S.boldWeek, 'Bold week label') + '</div>' +
     '<div class="f"><span class="lb">Highlight weeks</span>' + sw('s-mk', S.markers.on, 'Highlight current and past weeks') + '</div>' +
     '<div class="f"><label for="s-cur">Current week</label><input id="s-cur" value="' + esc(S.markers.current) + '"></div>' +
@@ -710,7 +707,7 @@ function settingsSheet() {
     '</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1.4 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.5 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -720,7 +717,7 @@ function settingsSheet() {
     S.quarterFieldsNew = $('#s-qf', el).value.split(',').map(s => s.trim()).filter(Boolean);
     el.querySelectorAll('[data-con]').forEach(c => { const [n, i] = c.dataset.con.split(':'); S[n][+i].on = c.checked; });
     el.querySelectorAll('[data-clabel]').forEach(c => { const [n, i] = c.dataset.clabel.split(':'); S[n][+i].label = c.value; });
-    S.pagePattern = $('#s-page', el).value; S.sepWeek = $('#s-sepw', el).value; S.sepQuarter = $('#s-sepq', el).value; S.qDates = $('#s-qd', el).checked;
+    S.pagePattern = $('#s-page', el).value; S.sep = $('#s-sep', el).value || ' • ';
     S.boldWeek = $('#s-bold', el).checked; S.markers.on = $('#s-mk', el).checked;
     S.markers.current = $('#s-cur', el).value; S.markers.past = $('#s-past', el).value;
   }

@@ -265,23 +265,23 @@
     const rowFor = dt => rows.find(x => dt >= x.w.mon && dt <= add(x.w.mon, 6));
     occ.forEach(o => {
       const nm = itemName(o.item);
-      if (o.kind === 'month') { const an = anchor(o); if (an >= r.start && an <= r.end) extra.push(nm + ' ' + label(o)); return; }
+      const push = (row, t, s, d) => row.auto.push({ t, s, d });
+      if (o.kind === 'month') { const an = anchor(o); if (an >= r.start && an <= r.end) extra.push(nm + ' (' + label(o) + ')'); return; }
       if (o.kind === 'window') {
         const row = rowFor(anchor(o));
-        const tag = o.part + ' ' + MONS[o.start.getUTCMonth()];
-        if (row) row.auto.push({ t: o.start, s: '~' + o.item.name + ' (' + (o.item.note ? o.item.note + ', ' : '') + tag + ')' });
+        if (row) push(row, o.start, '~' + nm, '~' + nm + ' (' + o.part + ' ' + MONS[o.start.getUTCMonth()] + ')');
         return;
       }
       const a = rowFor(o.start), b = rowFor(o.end);
       const pre = o.approx ? '~' : '';
       if (o.kind === 'week') {
-        if (a && b && a === b) a.auto.push({ t: o.start, s: pre + nm });
-        else { if (a) a.auto.push({ t: o.start, s: pre + nm + ' begins' }); if (b) b.auto.push({ t: o.end, s: pre + nm + ' ends' }); }
+        if (a && b && a === b) push(a, o.start, pre + nm, pre + nm);
+        else { if (a) push(a, o.start, pre + nm + ' begins', pre + nm + ' begins'); if (b) push(b, o.end, pre + nm + ' ends', pre + nm + ' ends'); }
         return;
       }
-      if (+o.start === +o.end) { if (a) a.auto.push({ t: o.start, s: pre + nm + ' ' + dmd(o.start) }); return; }
-      if (a && a === b) a.auto.push({ t: o.start, s: pre + nm + ' ' + dmd(o.start) + '–' + dmd(o.end) });
-      else { if (a) a.auto.push({ t: o.start, s: pre + nm + ' begins ' + dmd(o.start) }); if (b) b.auto.push({ t: o.end, s: pre + nm + ' ends ' + dmd(o.end) }); }
+      if (+o.start === +o.end) { if (a) push(a, o.start, pre + nm, pre + nm + ' ' + dmd(o.start)); return; }
+      if (a && a === b) push(a, o.start, pre + nm, pre + nm + ' ' + dmd(o.start) + '–' + dmd(o.end));
+      else { if (a) push(a, o.start, pre + nm + ' begins', pre + nm + ' begins ' + dmd(o.start)); if (b) push(b, o.end, pre + nm + ' ends', pre + nm + ' ends ' + dmd(o.end)); }
     });
     rows.forEach(x => {
       x.auto.sort((p, q2) => p.t - q2.t);
@@ -292,7 +292,7 @@
       const parts = [];
       if (x.data.note) parts.push(x.data.note);
       x.auto.forEach(a => parts.push(a.s));
-      x.notes = parts.join(sepOf(S.sepWeek || S.sep));
+      x.notes = parts.join(S.sep || ' • ');
     });
     return { rows, extra, range: r };
   }
@@ -337,14 +337,14 @@
       const key = year + '-Q' + q, data = state.quarters[key] || {};
       const occ = allOccurrences(state.items.filter(i => i.star), r.start, r.end, mode)
         .filter(o => { const an = anchor(o); return an >= r.start && an <= r.end; });
-      const auto = occ.map(o => itemName(o.item) + (S.qDates ? ' ' + label(o, { short: true }) : ''));
-      const parts = []; if (data.note) parts.push(data.note); auto.forEach(a => parts.push(a));
+      const auto = occ.map(o => itemName(o.item));
+      const parts = []; if (data.note) parts.push(data.note); if (auto.length) parts.push(auto.join(' · '));
       const endY = r.end.getUTCFullYear();
       return {
         q, key, data, r,
         label: 'Q' + q,
         dates: md(r.start) + '–' + md(r.end) + (endY !== r.start.getUTCFullYear() ? '/' + String(endY).slice(2) : ''),
-        notes: parts.join(sepOf(S.sepQuarter || S.sep)),
+        notes: parts.join(S.sep || ' • '),
         page: (S.pagePattern || '').replace('{year}', year).replace('{q}', q),
         status: t > r.end ? 'past' : (t >= r.start ? 'current' : 'future')
       };
