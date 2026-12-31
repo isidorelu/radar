@@ -131,7 +131,8 @@ function renderList() {
   h += '<div class="seg" role="group" aria-label="Filter">' + segs.map(s => '<button data-filter="' + s[0] + '" aria-pressed="' + (f === s[0]) + '">' + s[1] + '</button>').join('') + '</div>';
   h += '<label class="search">' + ic('search', 's') + '<span class="sr">Search</span><input id="q" type="search" placeholder="Search" value="' + esc(ui.search) + '" autocomplete="off"></label>';
   const tags = tagsAll();
-  if (tags.length) h += '<div class="chips" role="group" aria-label="Tags">' + tags.map(t => '<button class="chip" data-tag="' + esc(t) + '" aria-pressed="' + (ui.tag === t) + '">' + esc(t) + '</button>').join('') + '</div>';
+  if (tags.length) h += '<div class="chips" id="chips" role="group" aria-label="Tags">' + tags.map(t => '<button class="chip" data-tag="' + esc(t) + '" aria-pressed="' + (ui.tag === t) + '">' + esc(t) + '</button>').join('') + '</div>';
+  if (ui.tag) h += '<div class="filterbar"><span>Showing only <b>' + esc(ui.tag) + '</b></span><button class="nb" data-cleartag>Clear</button></div>';
   h += '<div id="listbody">' + listBody() + '</div>';
   return h;
 }
@@ -235,7 +236,15 @@ function render() {
     v.classList.add(navDir === 'next' ? 'anim-l' : navDir === 'prev' ? 'anim-r' : 'anim-f');
   }
   lastKey = key; navDir = '';
+  if (ui.view === 'list' && ui.tag) requestAnimationFrame(() => keepChipInView(null));
   saveUI();
+}
+function keepChipInView(prevLeft) {
+  const bar = $('#chips'); if (!bar) return;
+  if (prevLeft != null) bar.scrollLeft = prevLeft;
+  const on = bar.querySelector('[aria-pressed=true]'); if (!on) return;
+  const l = on.offsetLeft - bar.offsetLeft, r = l + on.offsetWidth;
+  if (l < bar.scrollLeft + 8 || r > bar.scrollLeft + bar.clientWidth - 8) bar.scrollTo({ left: Math.max(0, l - (bar.clientWidth - on.offsetWidth) / 2), behavior: reduced() ? 'auto' : 'smooth' });
 }
 function renderListBody() { const b = $('#listbody'); if (b) b.innerHTML = listBody(); }
 
@@ -514,13 +523,14 @@ function promptSheet() {
   const promptText = list => 'Find the ' + Y + ' dates for the events below. Check official sources.\n' +
     'Reply with one line per event in exactly this format, and nothing else:\n' +
     'Name | ' + Y + ' date | usual timing | source\n' +
-    'Write dates as M/D or M/D–M/D. If ' + Y + ' dates are not announced yet, write TBA.\n' +
+    'Only give dates for ' + Y + ' specifically, never a past year. Write them with the year: M/D/YYYY or M/D/YYYY–M/D/YYYY.\n' +
+    'If the ' + Y + ' dates are not officially announced yet, write TBA. Do not guess from memory.\n' +
     'Write usual timing like: early Mar, mid-Feb, late Jan, Aug, or 1st Mon May.\n' +
     'Keep each name exactly as written below.\n\n' +
     list.map(o => '- ' + o.item.name + (o.undated ? '' : ' (usually ' + C.label(o).replace(/^~/, '') + ')')).join('\n');
   const html = () => {
     const list = open(), on = list.filter(o => !off.has(o.item.id));
-    return head('Find dates', '<button class="nb" data-close>Close</button>') +
+    return head('Find dates · ' + Y, '<button class="nb" data-close>Close</button>') +
       '<div class="grp"><div class="f"><label for="p-y">Year</label><select id="p-y">' + [Y - 1, Y, Y + 1, Y + 2].map(y => '<option' + (y === Y ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></div></div>' +
       (list.length ?
         '<div class="cap">1 · Choose what to look up</div><div class="grp">' + list.map(o => '<label class="row tap" style="cursor:pointer"><input type="checkbox" data-pick="' + o.item.id + '"' + (off.has(o.item.id) ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--ac);flex:none"><div class="main"><div class="nm">' + esc(o.item.name) + '</div></div><span class="rt it">' + esc(lbl(o)) + '</span></label>').join('') + '</div>' +
@@ -536,7 +546,7 @@ function promptSheet() {
   function propHtml() {
     if (!proposals.length) return '';
     return '<div class="cap">Approve</div><div class="grp">' + proposals.map((p, i) =>
-      '<div class="row"><div class="main"><div class="nm">' + esc(p.item ? p.item.name + (p.hint ? ' · ' + p.hint : '') : p.name) + '</div><div class="meta"' + (p.err ? ' style="color:var(--red)"' : '') + '>' + esc(p.err || (p.desc + (p.src ? ' · ' + p.src : ''))) + '</div></div>' +
+      '<div class="row"><div class="main"><div class="nm">' + esc(p.item ? p.item.name + (p.hint ? ' · ' + p.hint : '') : p.name) + '</div><div class="meta"' + (p.err ? ' style="color:var(--red)"' : p.warn ? ' style="color:#c77700"' : '') + '>' + esc(p.err || (p.desc + (p.src ? ' · ' + p.src : ''))) + '</div></div>' +
       (p.done ? '<span class="ac small">Added</span>' : p.err ? '' : '<button class="btn pri" data-ok="' + i + '" style="height:32px;padding:0 12px">Approve</button><button class="btn" data-skip="' + i + '" style="height:32px;padding:0 12px">Skip</button>') + '</div>').join('') + '</div>' +
       (proposals.some(p => !p.err && !p.done) ? '<div class="btns"><button class="btn" data-okall>Approve all</button></div>' : '');
   }
@@ -593,9 +603,11 @@ function promptSheet() {
         const needsUsual = !item.when;
         if (unknown) return needsUsual && uw ? { item, usual: uw, desc: 'Every year ' + uw.replace(/^~/, '') + ' · ' + Y + ' not announced yet', src } : { item, err: 'Not announced yet' + (needsUsual ? ' (and no usual timing given)' : '') };
         if (!p || p.error) return { item, err: 'Could not read “' + date + '”' };
+        if (p.start.getUTCFullYear() !== Y && p.end.getUTCFullYear() !== Y) return { item, err: 'These are ' + p.start.getUTCFullYear() + ' dates, not ' + Y };
         const same = items().filter(i => i.name.toLowerCase() === item.name.toLowerCase()).length > 1;
         const occ = same ? C.occurrences(item, C.D(Y, 0, 1), C.D(Y, 11, 31), mode())[0] : null;
-        return { item, date, usual: needsUsual ? uw : '', desc: C.describe(p) + (needsUsual && uw ? ' · every year ' + uw.replace(/^~/, '') : ''), src, hint: occ ? 'usually ' + C.label(occ).replace(/^~/, '') : '' };
+        const warn = /\d{4}/.test(date) ? '' : 'No year given, so check it’s really ' + Y + ' · ';
+        return { item, date, usual: needsUsual ? uw : '', desc: warn + C.describe(p) + (needsUsual && uw ? ' · every year ' + uw.replace(/^~/, '') : ''), src, warn: !!warn, hint: occ ? 'usually ' + C.label(occ).replace(/^~/, '') : '' };
       });
       if (!proposals.length) toast('Paste lines like: Name | 3/2–3/10 | source');
       $('#p-out', el).innerHTML = propHtml(); return;
@@ -606,7 +618,7 @@ function promptSheet() {
       if (!it.when && p.usual) { it.when = p.usual; it.yearly = true; it.year = null; if (p.date) it.resolved[Y] = p.date; }
       else if (it.yearly) it.resolved[Y] = p.date;
       else { it.when = p.date; it.year = Y; }
-      if (p.src && !it.link && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(p.src)) it.link = p.src;
+      if (p.src && !it.link && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\S*$/i.test(p.src) && !/wikipedia\.org/i.test(p.src)) it.link = p.src;
       it.updated = now(); p.done = true; state.touched = true;
     };
     const after = () => { save(); render(); const keep = $('#p-in', el).value; const st = el.scrollTop; el.innerHTML = html(); el.scrollTop = st; $('#p-in', el).value = keep; };
@@ -694,7 +706,7 @@ function settingsSheet() {
     '</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1.2 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.3 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -860,7 +872,8 @@ document.addEventListener('click', e => {
   if (d.go) { ui.view = d.go; if (d.go === 'list' && ui.filter === 'check') ui.filter = 'all'; window.scrollTo(0, 0); render(); return; }
   if (d.goq) { ui.q = +d.goq; ui.view = 'quarter'; window.scrollTo(0, 0); render(); return; }
   if (d.filter) { ui.filter = d.filter; render(); return; }
-  if (d.tag != null && b.classList.contains('chip')) { ui.tag = ui.tag === d.tag ? '' : d.tag; render(); return; }
+  if (d.tag != null && b.classList.contains('chip')) { const bar = $('#chips'), left = bar ? bar.scrollLeft : null; ui.tag = ui.tag === d.tag ? '' : d.tag; render(); keepChipInView(left); return; }
+  if (b.hasAttribute('data-cleartag')) { const bar = $('#chips'), left = bar ? bar.scrollLeft : null; ui.tag = ''; render(); keepChipInView(left); return; }
   if (d.edit) { editItem(d.edit, +d.y || null); return; }
   if (d.week) { editWeek(d.week); return; }
   if (d.editq) { editQuarter(d.editq); return; }
