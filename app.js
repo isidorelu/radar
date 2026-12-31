@@ -105,7 +105,6 @@ function renderChrome() {
   $('#side').innerHTML =
     '<div class="brand"><i>' + ic('radar', 's').replace('class="i s"', 'class="i s" style="stroke:#fff"') + '</i>Radar</div>' +
     '<button class="sitem" data-act="new">' + ic('plus', 's') + 'New item<span class="ct">N</span></button>' +
-    '<button class="sitem" data-act="paste">' + ic('list', 's') + 'Paste a list</button>' +
     '<div class="sgap"></div>' +
     tabs.map(t => '<button class="sitem" data-go="' + t[0] + '"' + (ui.view === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2], 's') + t[1] + (t[0] === 'list' ? '<span class="ct">' + items().length + '</span>' : '') + '</button>').join('') +
     '<button class="sitem" data-act="tocheck">' + ic('search', 's') + 'To check' + (due ? '<span class="ct red">' + due + '</span>' : '<span class="ct">0</span>') + '</button>' +
@@ -298,12 +297,12 @@ function editItem(id, occYear) {
     const showRes = it.yearly && p && !p.error && p.approx;
     const rp = showRes && it.resolved[ctxY] ? C.parseWhen(it.resolved[ctxY], ctxY, mode()) : null;
     return head(isNew ? 'New Item' : 'Edit Item', null, '<button class="nb" data-save style="font-weight:600">' + (isNew ? 'Add' : 'Done') + '</button>') +
-      (isNew ? '<div class="btns" style="margin:0 0 10px"><button class="btn" data-act="pastelist" style="width:100%">Paste a list instead</button></div>' : '') +
       '<div class="grp">' +
       '<div class="f"><label for="e-name">Name</label><input id="e-name" value="' + esc(it.name) + '" placeholder="Paris Fashion Week" autocomplete="off"></div>' +
       '<div class="f"><label for="e-when">When</label><input id="e-when" value="' + esc(it.when) + '" placeholder="~early Mar" autocomplete="off" aria-describedby="e-prev"><button class="ibtn" data-act="calt" aria-label="Pick on a calendar" aria-pressed="' + calOpen + '">' + ic('cal', 's') + '</button><button class="ibtn" data-act="helpt" aria-label="Date formats" aria-pressed="' + helpOpen + '">' + ic('help', 's') + '</button></div>' +
       '<div class="fnote ' + (p ? (p.error ? 'bad' : 'ok') : '') + '" id="e-prev" aria-live="polite">' + (p ? esc(p.error ? p.error : '→ ' + C.describe(p2 && !p2.error ? p2 : p) + (it.yearly && !p.explicitYear ? ' · every year' : '')) : 'Type a date, a rule, or something approximate') + '</div>' +
       '</div>' +
+      (isNew ? '<div class="btns" style="margin:8px 0 0"><button class="btn" data-act="pastelist" style="width:100%">Paste a list instead</button></div>' : '') +
       (helpOpen ? HELP : '') + (calOpen ? '<div id="calbox">' + calHtml() + '</div>' : '') +
       '<div class="cap">Options</div><div class="grp">' +
       '<div class="f"><span class="lb" id="l-yr">Every year</span>' + sw('e-yearly', it.yearly, 'Every year') + '</div>' +
@@ -774,7 +773,7 @@ function exportBackup() {
 }
 function menuSheet() {
   const el = openSheet(head('Radar', '<button class="nb" data-close>Close</button>') +
-    '<div class="grp"><button class="row" data-m="paste">' + ic('list', 's') + '<div class="main">Paste a list<div class="meta">Add many items at once</div></div></button><button class="row" data-m="prompt">' + ic('spark', 's') + '<div class="main">Find dates<div class="meta">Copy a prompt for Claude, then import the reply</div></div></button>' +
+    '<div class="grp"><button class="row" data-m="prompt">' + ic('spark', 's') + '<div class="main">Find dates<div class="meta">Copy a prompt for Claude, then import the reply</div></div></button>' +
     '<button class="row" data-m="tocheck">' + ic('search', 's') + '<div class="main">To check</div><span class="rt">' + dueChecks().length + '</span></button>' +
     '<button class="row" data-m="settings">' + ic('gear', 's') + '<div class="main">Settings</div></button>' +
     '<button class="row" data-m="sync">' + ic('sync', 's') + '<div class="main">Sync now<div class="meta">' + esc(state.settings.sync.url ? (syncInfo.status === 'ok' ? 'Synced' : syncInfo.status === 'err' ? syncInfo.msg : 'Ready') : 'Not set up · data stays on this device') + '</div></div></button></div>');
