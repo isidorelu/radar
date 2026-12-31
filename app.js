@@ -437,6 +437,8 @@ function editItem(id, occYear) {
   });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); el.querySelector('[data-save]').click(); } });
 }
+// keep line breaks (including a trailing one) but drop stray spaces
+function cleanNote(v) { return String(v || '').replace(/^\s+/, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}$/, '\n\n'); }
 function safeUrl(u) { u = String(u || '').trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : '#'; }
 
 function editWeek(key) {
@@ -472,7 +474,7 @@ function editWeek(key) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-close')) return closeSheet();
     if (b.hasAttribute('data-save')) {
-      readSel(); d.note = $('#w-note', el).value.trim(); d.updated = now();
+      readSel(); d.note = cleanNote($('#w-note', el).value); d.updated = now();
       state.weeks[key] = d; state.touched = true;
       const span = $('#w-span', el) ? $('#w-span', el).value : '';
       if (span) {
@@ -502,7 +504,7 @@ function editQuarter(key) {
     if (b.hasAttribute('data-open')) { closeSheet(); ui.year = +Y; ui.q = +Q; ui.view = 'quarter'; render(); return; }
     if (b.hasAttribute('data-save')) {
       el.querySelectorAll('input[data-field]').forEach(i => { d[i.dataset.field] = i.value.trim(); });
-      d.note = $('#q-note', el).value.trim(); d.updated = now();
+      d.note = cleanNote($('#q-note', el).value); d.updated = now();
       state.quarters[key] = d; state.touched = true; save(); closeSheet(); render(); toast('Saved');
     }
   });
@@ -699,15 +701,15 @@ function settingsSheet() {
     '<div class="cap">Quarter Map columns</div><div class="grp">' + colsHtml(S.quarterCols, 'quarterCols') + '</div>' +
     '<div class="cap">Copying</div><div class="grp">' +
     '<div class="f"><label for="s-page">Page link</label><input id="s-page" value="' + esc(S.pagePattern) + '" placeholder="[[{year}-Q{q}]]"></div>' +
-    '<div class="f"><label for="s-sep">Separator</label><input id="s-sep" value="' + esc(S.sep) + '"></div>' +
+    '<div class="f"><label for="s-sep">Separator</label><input id="s-sep" value="' + esc(String(S.sep || '•').trim()) + '" placeholder="•"></div>' +
     '<div class="f"><span class="lb">Bold week label</span>' + sw('s-bold', S.boldWeek, 'Bold week label') + '</div>' +
     '<div class="f"><span class="lb">Highlight weeks</span>' + sw('s-mk', S.markers.on, 'Highlight current and past weeks') + '</div>' +
     '<div class="f"><label for="s-cur">Current week</label><input id="s-cur" value="' + esc(S.markers.current) + '"></div>' +
     '<div class="f"><label for="s-past">Past weeks</label><input id="s-past" value="' + esc(S.markers.past) + '"></div>' +
-    '</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
+    '</div><div class="fnote">The Separator goes between your note and each item in both Maps (spaces are added for you). End a week or quarter note with a line break to start the items on a new line instead.</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1.5 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.6 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -717,7 +719,7 @@ function settingsSheet() {
     S.quarterFieldsNew = $('#s-qf', el).value.split(',').map(s => s.trim()).filter(Boolean);
     el.querySelectorAll('[data-con]').forEach(c => { const [n, i] = c.dataset.con.split(':'); S[n][+i].on = c.checked; });
     el.querySelectorAll('[data-clabel]').forEach(c => { const [n, i] = c.dataset.clabel.split(':'); S[n][+i].label = c.value; });
-    S.pagePattern = $('#s-page', el).value; S.sep = $('#s-sep', el).value || ' • ';
+    S.pagePattern = $('#s-page', el).value; S.sep = ' ' + (($('#s-sep', el).value || '').trim() || '•') + ' ';
     S.boldWeek = $('#s-bold', el).checked; S.markers.on = $('#s-mk', el).checked;
     S.markers.current = $('#s-cur', el).value; S.markers.past = $('#s-past', el).value;
   }

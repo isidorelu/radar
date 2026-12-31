@@ -247,6 +247,16 @@
   function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, '<br>'); }
   // highlight each line of a cell separately so ==…== never spans a <br>
   const mark = (v, m) => v.split('<br>').map((p, i) => p ? '==' + (i ? '' : m) + p + '==' : p).join('<br>');
+  // One rule for both Maps: note, then each item, all joined by the Separator.
+  // A note that ends with a line break starts the items on a new line instead.
+  const normSep = v => { const t = String(v == null ? '' : v).trim(); return t ? ' ' + t + ' ' : ' • '; };
+  function joinNotes(note, list, sepSetting) {
+    const sep = normSep(sepSetting), items = list.join(sep);
+    note = String(note || '').replace(/^\s+/, '').replace(/[ \t]+$/gm, '');
+    if (!note) return items;
+    if (!items) return note.replace(/\n+$/, '');
+    return /\n$/.test(note) ? note + items : note + sep + items;
+  }
   const sepOf = v => v === 'br' ? '\n' : (v || ' • ');
   function itemName(it) { return it.name + (it.note ? ' (' + it.note + ')' : ''); }
   function anchor(o) {
@@ -289,10 +299,7 @@
       x.label = (mode === 'iso13' && x.w.iso.year !== year) ? 'W' + x.w.qw : 'W' + x.w.qw;
       x.iso = 'W' + pad(x.w.iso.week);
       x.dates = md(x.w.mon) + '–' + md(add(x.w.mon, 6));
-      const parts = [];
-      if (x.data.note) parts.push(x.data.note);
-      x.auto.forEach(a => parts.push(a.s));
-      x.notes = parts.join(S.sep || ' • ');
+      x.notes = joinNotes(x.data.note, x.auto.map(a => a.s), S.sep);
     });
     return { rows, extra, range: r };
   }
@@ -338,13 +345,13 @@
       const occ = allOccurrences(state.items.filter(i => i.star), r.start, r.end, mode)
         .filter(o => { const an = anchor(o); return an >= r.start && an <= r.end; });
       const auto = occ.map(o => itemName(o.item));
-      const parts = []; if (data.note) parts.push(data.note); if (auto.length) parts.push(auto.join(' · '));
+
       const endY = r.end.getUTCFullYear();
       return {
         q, key, data, r,
         label: 'Q' + q,
         dates: md(r.start) + '–' + md(r.end) + (endY !== r.start.getUTCFullYear() ? '/' + String(endY).slice(2) : ''),
-        notes: parts.join(S.sep || ' • '),
+        notes: joinNotes(data.note, auto, S.sep),
         page: (S.pagePattern || '').replace('{year}', year).replace('{q}', q),
         status: t > r.end ? 'past' : (t >= r.start ? 'current' : 'future')
       };
