@@ -145,7 +145,7 @@ function listBody() {
   const q = ui.search.trim().toLowerCase();
   if (q) occ = occ.filter(o => (o.item.name + ' ' + (o.item.tags || '') + ' ' + (o.item.note || '')).toLowerCase().includes(q));
   if (ui.tag) occ = occ.filter(o => hasTag(o.item, ui.tag));
-  const undated = (f === 'all' && !q) ? items().filter(i => { const p = C.parseWhen(i.when, Y, mode()); return !p || p.error; }) : [];
+  const undated = (f === 'all' || f === 'approx') ? items().filter(i => { const p = C.parseWhen(i.when, Y, mode()); return (!p || p.error) && (!ui.tag || hasTag(i, ui.tag)) && (!q || (i.name + ' ' + (i.tags || '') + ' ' + (i.note || '')).toLowerCase().includes(q)); }) : [];
   if (!occ.length && !undated.length) {
     const msg = f === 'check' ? 'Nothing to check right now.' : q || ui.tag ? 'No matches.' : 'Nothing here yet. Tap + to add something.';
     return '<div class="empty">' + msg + '</div>';
