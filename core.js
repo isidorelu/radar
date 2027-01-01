@@ -250,6 +250,13 @@
   // One rule for both Maps: note, then each item, all joined by the Separator.
   // A note that ends with a line break starts the items on a new line instead.
   const normSep = v => { const t = String(v == null ? '' : v).trim(); return t ? ' ' + t + ' ' : ' • '; };
+  function joinParts(note, list, sepSetting) {
+    const sep = normSep(sepSetting);
+    note = String(note || '').replace(/^\s+/, '').replace(/[ \t]+$/gm, '');
+    if (!note) return { note: '', glue: '', items: list, sep };
+    if (!list.length) return { note: note.replace(/\n+$/, ''), glue: '', items: [], sep };
+    return { note, glue: /\n$/.test(note) ? '' : sep, items: list, sep };
+  }
   function joinNotes(note, list, sepSetting) {
     const sep = normSep(sepSetting), items = list.join(sep);
     note = String(note || '').replace(/^\s+/, '').replace(/[ \t]+$/gm, '');
@@ -265,10 +272,11 @@
     return o.start;
   }
 
-  function weekRows(state, year, q) {
+  function weekRows(state, year, q, opts) {
+    const keep = (opts && opts.filter) || (() => true);
     const S = state.settings, mode = S.quarters;
     const r = quarterRange(year, q, mode);
-    const occ = allOccurrences(state.items, r.start, r.end, mode);
+    const occ = allOccurrences(state.items.filter(keep), r.start, r.end, mode);
     const t = today(), curMon = mondayOf(t);
     const rows = r.weeks.map(w => ({ w, auto: [], data: (state.weeks[w.key] || {}) }));
     const extra = [];
@@ -299,7 +307,8 @@
       x.label = (mode === 'iso13' && x.w.iso.year !== year) ? 'W' + x.w.qw : 'W' + x.w.qw;
       x.iso = 'W' + pad(x.w.iso.week);
       x.dates = md(x.w.mon) + '–' + md(add(x.w.mon, 6));
-      x.notes = joinNotes(x.data.note, x.auto.map(a => a.s), S.sep);
+      x.items = x.auto.map(a => a.s); x.noteRaw = x.data.note || '';
+      x.notes = joinNotes(x.data.note, x.items, S.sep);
     });
     return { rows, extra, range: r };
   }
@@ -315,7 +324,7 @@
   function weekMarkdown(state, year, q, opts) {
     opts = opts || {};
     const S = state.settings, cols = S.weekCols.filter(c => c.on);
-    const wr = weekRows(state, year, q);
+    const wr = weekRows(state, year, q, opts);
     const head = '| ' + cols.map(c => esc(c.label)).join(' | ') + ' |';
     const sep = '| ' + cols.map(() => '---').join(' | ') + ' |';
     const lines = wr.rows.map(x => '| ' + cols.map(c => {
@@ -328,21 +337,22 @@
     if (wr.extra.length) out += '\n\n*Also this quarter, date TBC:* ' + wr.extra.map(esc).join(' • ');
     return out;
   }
-  function weekText(state, year, q) {
+  function weekText(state, year, q, opts) {
     const S = state.settings, cols = S.weekCols.filter(c => c.on && c.key !== 'iso');
-    const wr = weekRows(state, year, q);
+    const wr = weekRows(state, year, q, opts);
     let out = year + ' · Q' + q + '\n';
     wr.rows.forEach(x => { out += cols.map(c => String(cell(c, x, S)).replace(/\n/g, ' · ')).filter(Boolean).join(' · ') + (x.status === 'current' ? '  ← now' : '') + '\n'; });
     if (wr.extra.length) out += 'Also: ' + wr.extra.join(' • ') + '\n';
     return out;
   }
 
-  function quarterRows(state, year) {
+  function quarterRows(state, year, opts) {
+    const keep = (opts && opts.filter) || (() => true);
     const S = state.settings, mode = S.quarters, t = today();
     return [1, 2, 3, 4].map(q => {
       const r = quarterRange(year, q, mode);
       const key = year + '-Q' + q, data = state.quarters[key] || {};
-      const occ = allOccurrences(state.items.filter(i => i.star), r.start, r.end, mode)
+      const occ = allOccurrences(state.items.filter(i => i.star && keep(i)), r.start, r.end, mode)
         .filter(o => { const an = anchor(o); return an >= r.start && an <= r.end; });
       const auto = occ.map(o => itemName(o.item));
 
@@ -351,7 +361,7 @@
         q, key, data, r,
         label: 'Q' + q,
         dates: md(r.start) + '–' + md(r.end) + (endY !== r.start.getUTCFullYear() ? '/' + String(endY).slice(2) : ''),
-        notes: joinNotes(data.note, auto, S.sep),
+        notes: joinNotes(data.note, auto, S.sep), items: auto, noteRaw: data.note || '',
         page: (S.pagePattern || '').replace('{year}', year).replace('{q}', q),
         status: t > r.end ? 'past' : (t >= r.start ? 'current' : 'future')
       };
@@ -368,7 +378,7 @@
   function quarterMarkdown(state, year, opts) {
     opts = opts || {};
     const S = state.settings, cols = S.quarterCols.filter(c => c.on);
-    const rows = quarterRows(state, year);
+    const rows = quarterRows(state, year, opts);
     const head = '| ' + cols.map(c => esc(c.label)).join(' | ') + ' |';
     const sep = '| ' + cols.map(() => '---').join(' | ') + ' |';
     return [head, sep].concat(rows.map(x => '| ' + cols.map(c => {
@@ -379,6 +389,6 @@
     }).join(' | ') + ' |')).join('\n');
   }
 
-  const api = { MONS, MONL, DOW, D, add, ymd, fromYmd, dim, today, mondayOf, isoWeek, isoMonday, weekKey, weeksInIsoYear, quarterWeeks, quarterOf, quarterRange, easter, parseWhen, occurrences, allOccurrences, label, describe, checkDate, weekRows, weekMarkdown, weekText, quarterRows, quarterMarkdown, md, dmd, cell, qcell, mIdx };
+  const api = { joinParts: (note, list, sep) => joinParts(note, list, sep), MONS, MONL, DOW, D, add, ymd, fromYmd, dim, today, mondayOf, isoWeek, isoMonday, weekKey, weeksInIsoYear, quarterWeeks, quarterOf, quarterRange, easter, parseWhen, occurrences, allOccurrences, label, describe, checkDate, weekRows, weekMarkdown, weekText, quarterRows, quarterMarkdown, md, dmd, cell, qcell, mIdx };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RadarCore = api;
 })(this);

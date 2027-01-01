@@ -78,7 +78,29 @@ function save(silent) {
   try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) { toast('Could not save on this device'); }
   if (!silent) scheduleSync();
 }
-function saveUI() { try { localStorage.setItem(LSUI, JSON.stringify({ view: ui.view, year: ui.year, q: ui.q, filter: ui.filter, tag: ui.tag })); } catch (e) {} }
+function saveUI() { try { localStorage.setItem(LSUI, JSON.stringify({ view: ui.view, year: ui.year, q: ui.q, filter: ui.filter, tag: ui.tag, mapItems: ui.mapItems })); } catch (e) {} }
+/* which items the Maps show: 'all', 'none', or a list of tags */
+function mapOpts() {
+  const m = ui.mapItems;
+  if (!m || m === 'all') return {};
+  if (m === 'none') return { filter: () => false };
+  return { filter: it => m.some(t => hasTag(it, t)) };
+}
+function mapChips() {
+  const m = ui.mapItems || 'all', tags = tagsAll();
+  let h = '<div class="chips" id="mchips" role="group" aria-label="Items shown in the Map"><span class="chiplabel">Items</span>' +
+    '<button class="chip" data-mitem="all" aria-pressed="' + (m === 'all') + '">All</button>' +
+    '<button class="chip" data-mitem="none" aria-pressed="' + (m === 'none') + '">None</button>' +
+    tags.map(t => '<button class="chip" data-mitem="' + esc(t) + '" aria-pressed="' + (Array.isArray(m) && m.includes(t)) + '">' + esc(t) + '</button>').join('') + '</div>';
+  if (m === 'none') h += '<div class="filterbar"><span>Showing your notes only, no items</span><button class="nb" data-mitem="all">Show all</button></div>';
+  else if (Array.isArray(m)) h += '<div class="filterbar"><span>Showing only <b>' + esc(m.join(', ')) + '</b> items</span><button class="nb" data-mitem="all">Show all</button></div>';
+  return h;
+}
+/* notes in the tool: your note in normal text, items in gray */
+function notesHtml(x) {
+  const p = C.joinParts(x.noteRaw, x.items || [], state.settings.sep);
+  return esc(p.note) + esc(p.glue) + (p.items.length ? '<span class="itm">' + esc(p.items.join(p.sep)) + '</span>' : '');
+}
 const items = () => state.items.filter(i => !i.deleted);
 
 /* ---------- helpers ---------- */
@@ -180,14 +202,16 @@ function listBody() {
 /* ---------- render: quarter ---------- */
 function renderQuarter() {
   const Y = ui.year, q = ui.q, S = state.settings;
-  const wr = C.weekRows(state, Y, q);
+  const wr = C.weekRows(state, Y, q, mapOpts());
   const r = wr.range;
   const qd = state.quarters[Y + '-Q' + q] || {};
   let h = navBar(
     '<button class="nb" data-act="pq" aria-label="Previous quarter">' + ic('cl') + '</button><button class="nb" data-act="nq" aria-label="Next quarter">' + ic('cr') + '</button><button class="nb" data-act="tq">Today</button>',
     '<button class="nb" data-act="copyweek">' + ic('copy', 's') + ' Copy</button>' + phoneMenu());
   h += '<h1 class="title">' + Y + ' · Q' + q + '</h1>';
+  const chipsHtml = mapChips();
   h += '<p class="subt">' + C.MONS[r.start.getUTCMonth()] + ' ' + r.start.getUTCDate() + ' – ' + C.MONS[r.end.getUTCMonth()] + ' ' + r.end.getUTCDate() + (r.end.getUTCFullYear() !== r.start.getUTCFullYear() ? ', ' + r.end.getUTCFullYear() : '') + ' · ' + wr.rows.length + ' weeks</p>';
+  h += chipsHtml;
   const qf = S.quarterFields.filter(f => qd[f.name]);
   h += '<div class="grp qinfo"><button class="row" data-editq="' + Y + '-Q' + q + '"><div class="main">' +
     (qf.length || qd.note ? qf.map(f => '<div style="display:flex;gap:8px"><span class="k">' + esc(f.name) + '</span><span>' + esc(qd[f.name]) + '</span></div>').join('') + (qd.note ? '<div class="meta" style="margin-top:4px">' + esc(qd.note) + '</div>' : '') : '<span class="sec">Add ' + esc(S.quarterFields.map(f => f.name).join(', ').toLowerCase() || 'notes') + ' for this quarter</span>') +
@@ -196,12 +220,12 @@ function renderQuarter() {
   // narrow
   h += '<div class="mapnarrow"><div class="cap">Weeks</div><div class="grp">' + wr.rows.map(x => {
     const vals = wf.map(f => x.data[f.name]).filter(Boolean).join(' · ');
-    return '<button class="row wk ' + (x.status === 'current' ? 'cur' : x.status) + '" data-week="' + x.w.key + '"><div class="main"><div><span class="wl">' + x.label + '</span><span class="wd">' + x.dates + '</span></div>' + (vals ? '<div class="meta wr">' + esc(vals) + '</div>' : '') + (x.notes ? '<div class="meta">' + esc(x.notes) + '</div>' : '') + '</div><span class="chev">' + ic('cr', 's') + '</span></button>';
+    return '<button class="row wk ' + (x.status === 'current' ? 'cur' : x.status) + '" data-week="' + x.w.key + '"><div class="main"><div><span class="wl">' + x.label + '</span><span class="wd">' + x.dates + '</span></div>' + (vals ? '<div class="meta wr">' + esc(vals) + '</div>' : '') + (x.notes ? '<div class="meta">' + notesHtml(x) + '</div>' : '') + '</div><span class="chev">' + ic('cr', 's') + '</span></button>';
   }).join('') + '</div>' + (wr.extra.length ? '<div class="extra">Also this quarter, date TBC: <span class="it">' + esc(wr.extra.join(' • ')) + '</span></div>' : '') + '</div>';
   // wide
   const cols = S.weekCols.filter(c => c.on);
   h += '<div class="mapwide"><div class="cap">Week Map</div><div class="grp"><table class="map"><thead><tr>' + cols.map(c => '<th scope="col">' + esc(c.label) + '</th>').join('') + '</tr></thead><tbody>' +
-    wr.rows.map(x => '<tr class="' + (x.status === 'current' ? 'cur' : x.status) + '" data-week="' + x.w.key + '" tabindex="0">' + cols.map(c => '<td class="' + (c.key === 'week' ? 'b nw' : (c.key === 'iso' || c.key === 'dates') ? 'nw' : '') + '">' + esc(C.cell(c, x, S)) + '</td>').join('') + '</tr>').join('') +
+    wr.rows.map(x => '<tr class="' + (x.status === 'current' ? 'cur' : x.status) + '" data-week="' + x.w.key + '" tabindex="0">' + cols.map(c => '<td class="' + (c.key === 'week' ? 'b nw' : (c.key === 'iso' || c.key === 'dates') ? 'nw' : '') + '">' + (c.key === 'notes' ? notesHtml(x) : esc(C.cell(c, x, S))) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div>' + (wr.extra.length ? '<div class="extra">Also this quarter, date TBC: <span class="it">' + esc(wr.extra.join(' • ')) + '</span></div>' : '') + '</div>';
   h += '<div class="btns"><button class="btn" data-act="copyweek">' + ic('copy', 's') + 'Copy Markdown</button><button class="btn" data-act="copyweektext">Copy as text</button></div>';
   return h;
@@ -210,17 +234,17 @@ function renderQuarter() {
 /* ---------- render: year ---------- */
 function renderYear() {
   const Y = ui.year, S = state.settings;
-  const rows = C.quarterRows(state, Y);
+  const rows = C.quarterRows(state, Y, mapOpts());
   let h = navBar('<button class="nb" data-act="py" aria-label="Previous year">' + ic('cl') + '</button><button class="nb" data-act="ny" aria-label="Next year">' + ic('cr') + '</button>' + (Y !== C.today().getUTCFullYear() ? '<button class="nb" data-act="ty">Today</button>' : ''),
     '<button class="nb" data-act="copyyear">' + ic('copy', 's') + ' Copy</button>' + phoneMenu());
-  h += '<h1 class="title">' + Y + '</h1><p class="subt">Quarter Map · items marked “Show in Quarter Map” appear in Notes</p>';
+  h += '<h1 class="title">' + Y + '</h1><p class="subt">Quarter Map · items marked “Show in Quarter Map” appear in Notes</p>' + mapChips();
   h += '<div class="mapnarrow">' + rows.map((x, i) => {
     const vals = S.quarterFields.map(f => x.data[f.name] ? '<div style="display:flex;gap:8px"><span class="sec small" style="width:56px;flex:none">' + esc(f.name) + '</span><span>' + esc(x.data[f.name]) + '</span></div>' : '').join('');
-    return '<div class="cap' + (i ? '' : ' first') + '">' + x.label + ' · ' + x.dates + (x.status === 'current' ? ' · now' : '') + '</div><div class="grp"><button class="row wk ' + (x.status === 'current' ? 'cur' : x.status) + '" data-editq="' + x.key + '"><div class="main">' + (vals || '<span class="sec">Add role and modes</span>') + (x.notes ? '<div class="meta" style="margin-top:4px">' + esc(x.notes) + '</div>' : '') + '</div><span class="chev">' + ic('cr', 's') + '</span></button><button class="row tap" data-goq="' + x.q + '"><span class="ac small">Open Week Map</span></button></div>';
+    return '<div class="cap' + (i ? '' : ' first') + '">' + x.label + ' · ' + x.dates + (x.status === 'current' ? ' · now' : '') + '</div><div class="grp"><button class="row wk ' + (x.status === 'current' ? 'cur' : x.status) + '" data-editq="' + x.key + '"><div class="main">' + (vals || '<span class="sec">Add role and modes</span>') + (x.notes ? '<div class="meta" style="margin-top:4px">' + notesHtml(x) + '</div>' : '') + '</div><span class="chev">' + ic('cr', 's') + '</span></button><button class="row tap" data-goq="' + x.q + '"><span class="ac small">Open Week Map</span></button></div>';
   }).join('') + '</div>';
   const cols = S.quarterCols.filter(c => c.on);
   h += '<div class="mapwide"><div class="grp"><table class="map"><thead><tr>' + cols.map(c => '<th scope="col">' + esc(c.label) + '</th>').join('') + '</tr></thead><tbody>' +
-    rows.map(x => '<tr class="' + (x.status === 'current' ? 'cur' : x.status) + '" data-editq="' + x.key + '" tabindex="0">' + cols.map(c => '<td class="' + (c.key === 'quarter' ? 'b nw' : (c.key === 'dates' || c.key === 'page') ? 'nw' : '') + '">' + (c.key === 'page' ? '<button class="ac small" data-goq="' + x.q + '">' + esc(x.page || 'Open') + '</button>' : esc(C.qcell(c, x))) + '</td>').join('') + '</tr>').join('') +
+    rows.map(x => '<tr class="' + (x.status === 'current' ? 'cur' : x.status) + '" data-editq="' + x.key + '" tabindex="0">' + cols.map(c => '<td class="' + (c.key === 'quarter' ? 'b nw' : (c.key === 'dates' || c.key === 'page') ? 'nw' : '') + '">' + (c.key === 'page' ? '<button class="ac small" data-goq="' + x.q + '">' + esc(x.page || 'Open') + '</button>' : c.key === 'notes' ? notesHtml(x) : esc(C.qcell(c, x))) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div></div>';
   h += '<div class="btns"><button class="btn" data-act="copyyear">' + ic('copy', 's') + 'Copy Markdown</button></div>';
   return h;
@@ -238,10 +262,11 @@ function render() {
   }
   lastKey = key; navDir = '';
   if (ui.view === 'list' && ui.tag) requestAnimationFrame(() => keepChipInView(null));
+  if (ui.view !== 'list' && Array.isArray(ui.mapItems)) requestAnimationFrame(() => keepChipInView(null, 'mchips'));
   saveUI();
 }
-function keepChipInView(prevLeft) {
-  const bar = $('#chips'); if (!bar) return;
+function keepChipInView(prevLeft, id) {
+  const bar = $('#' + (id || 'chips')); if (!bar) return;
   if (prevLeft != null) bar.scrollLeft = prevLeft;
   const on = bar.querySelector('[aria-pressed=true]'); if (!on) return;
   const l = on.offsetLeft - bar.offsetLeft, r = l + on.offsetWidth;
@@ -709,7 +734,7 @@ function settingsSheet() {
     '</div><div class="fnote">The Separator goes between your note and each item in both Maps (spaces are added for you). End a week or quarter note with a line break to start the items on a new line instead.</div><div class="fnote">Highlighted weeks copy as ==' + esc(S.markers.current) + 'W6== for Obsidian. Highlights reflect the day you copy.</div>' +
     '<div class="cap">Backup</div><div class="btns"><button class="btn" data-export>Export backup</button><label class="btn" style="cursor:pointer">Import backup<input type="file" id="s-imp" accept="application/json,.json" class="sr"></label></div>' +
     '<div class="btns"><button class="btn red" data-erase>Erase everything on this device</button></div>' +
-    '<p class="sec small" style="padding:4px 4px 0">Radar v1.6 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
+    '<p class="sec small" style="padding:4px 4px 0">Radar v1.7 · Keyboard: N new item · / search · ← → previous/next · Esc close</p>';
   const el = openSheet(html());
   function read() {
     S.sync.url = $('#s-url', el).value.trim(); S.sync.key = $('#s-key', el).value.trim();
@@ -875,6 +900,12 @@ document.addEventListener('click', e => {
   if (d.go) { ui.view = d.go; if (d.go === 'list' && ui.filter === 'check') ui.filter = 'all'; window.scrollTo(0, 0); render(); return; }
   if (d.goq) { ui.q = +d.goq; ui.view = 'quarter'; window.scrollTo(0, 0); render(); return; }
   if (d.filter) { ui.filter = d.filter; render(); return; }
+  if (d.mitem != null) {
+    const bar = $('#mchips'), left = bar ? bar.scrollLeft : null, v = d.mitem, m = ui.mapItems || 'all';
+    if (v === 'all' || v === 'none') ui.mapItems = v;
+    else { let arr = Array.isArray(m) ? m.slice() : []; arr = arr.includes(v) ? arr.filter(x => x !== v) : arr.concat(v); ui.mapItems = arr.length ? arr : 'all'; }
+    render(); keepChipInView(left, 'mchips'); return;
+  }
   if (d.tag != null && b.classList.contains('chip')) { const bar = $('#chips'), left = bar ? bar.scrollLeft : null; ui.tag = ui.tag === d.tag ? '' : d.tag; render(); keepChipInView(left); return; }
   if (b.hasAttribute('data-cleartag')) { const bar = $('#chips'), left = bar ? bar.scrollLeft : null; ui.tag = ''; render(); keepChipInView(left); return; }
   if (d.edit) { editItem(d.edit, +d.y || null); return; }
@@ -889,9 +920,9 @@ document.addEventListener('click', e => {
   if (a === 'nq') { if (++ui.q > 4) { ui.q = 1; ui.year++; } navDir = 'next'; render(); }
   if (a === 'tq') { const c = C.quarterOf(C.today(), mode()); navDir = (c.year * 4 + c.q) > (ui.year * 4 + ui.q) ? 'next' : 'prev'; ui.year = c.year; ui.q = c.q; render(); }
   if (a === 'ty') { const y = C.today().getUTCFullYear(); navDir = y > ui.year ? 'next' : 'prev'; ui.year = y; render(); }
-  if (a === 'copyweek') copy(C.weekMarkdown(state, ui.year, ui.q));
-  if (a === 'copyweektext') copy(C.weekText(state, ui.year, ui.q));
-  if (a === 'copyyear') copy(C.quarterMarkdown(state, ui.year));
+  if (a === 'copyweek') copy(C.weekMarkdown(state, ui.year, ui.q, mapOpts()));
+  if (a === 'copyweektext') copy(C.weekText(state, ui.year, ui.q, mapOpts()));
+  if (a === 'copyyear') copy(C.quarterMarkdown(state, ui.year, mapOpts()));
   if (a === 'settings') settingsSheet();
   if (a === 'prompt') promptSheet();
   if (a === 'paste') pasteSheet();
